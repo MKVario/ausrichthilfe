@@ -294,7 +294,73 @@ function nachtPlaner() {
   $('nTitel').textContent = `Nacht vom ${datum.split('-').reverse().join('.')} · ${loc.name}`;
   $('nErgebnis').innerHTML = '<table>' + rows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('') + '</table>' + zielHtml;
   zeichneNacht(pts, loc, ziel, minAlt);
+  wolkenZeigen(pts, loc, ziel, minAlt);
   nachtTabelle(datum, loc);
+  wolkenAuto(loc);
+}
+
+// ---- Bewoelkung: Vorhersage von Open-Meteo (kostenlos, ohne Schluessel), zwischengespeichert ----
+let WOLKEN = store.get('wolken', null), wolkenVersuch = 0;
+function wolkenPasst(loc) { return WOLKEN && Math.abs(WOLKEN.lat - loc.lat) < 0.3 && Math.abs(WOLKEN.lon - loc.lon) < 0.3; }
+function wolkeBei(t) {   // Werte der naechsten vollen Stunde, oder null
+  if (!WOLKEN) return null;
+  const i = Math.round((t - WOLKEN.t[0]) / 3600000);
+  if (i < 0 || i >= WOLKEN.t.length || WOLKEN.c[i] == null) return null;
+  return { c: WOLKEN.c[i], lo: WOLKEN.lo[i], mi: WOLKEN.mi[i], hi: WOLKEN.hi[i], temp: WOLKEN.temp[i], tau: WOLKEN.tau[i], wind: WOLKEN.wind[i] };
+}
+async function wolkenLaden() {
+  const loc = standort();
+  $('wolkenInfo').textContent = 'lade Vorhersage ...';
+  wolkenVersuch = Date.now();
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + loc.lat.toFixed(3) + '&longitude=' + loc.lon.toFixed(3) +
+      '&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m,dew_point_2m,wind_speed_10m&forecast_days=8&timezone=GMT&timeformat=unixtime';
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error('Server antwortet ' + r.status);
+    const h = (await r.json()).hourly;
+    WOLKEN = { lat: loc.lat, lon: loc.lon, ort: loc.name, geladen: Date.now(), t: h.time.map(x => x * 1000), c: h.cloud_cover,
+      lo: h.cloud_cover_low, mi: h.cloud_cover_mid, hi: h.cloud_cover_high, temp: h.temperature_2m, tau: h.dew_point_2m, wind: h.wind_speed_10m };
+    store.set('wolken', WOLKEN);
+    if (tab === 'nacht') nachtPlaner();
+  } catch (e) {
+    $('wolkenInfo').textContent = 'Vorhersage nicht ladbar (kein Internet?). ' + (WOLKEN ? 'Gezeigt wird die gespeicherte.' : '');
+  }
+}
+function wolkenAuto(loc) {
+  const alt = !WOLKEN || Date.now() - WOLKEN.geladen > 3 * 3600000 || !wolkenPasst(loc);
+  if (alt && navigator.onLine !== false && Date.now() - wolkenVersuch > 5 * 60000) wolkenLaden();
+}
+$('wolkenLaden').onclick = wolkenLaden;
+function wolkenAlter() {
+  const m = Math.round((Date.now() - WOLKEN.geladen) / 60000);
+  return m < 60 ? `vor ${m} min` : m < 48 * 60 ? `vor ${Math.round(m / 60)} h` : `vor ${Math.round(m / 1440)} Tagen`;
+}
+function wolkenZeigen(pts, loc, ziel, minAlt) {
+  const box = $('wolken'), info = $('wolkenInfo');
+  if (!WOLKEN) { box.innerHTML = ''; info.textContent = 'Noch keine Vorhersage geladen.'; return; }
+  const t18 = pts[0].t + 6 * 3600000;
+  let html = '<div class="wstd">', n = 0, tau = false, wind = false;
+  for (let h = 0; h <= 12; h++) {
+    const t = t18 + h * 3600000, w = wolkeBei(t);
+    html += `<div class="h">${hhmm(t, loc).slice(0, 2)}</div>`;
+  }
+  for (let h = 0; h <= 12; h++) {
+    const t = t18 + h * 3600000, w = wolkeBei(t);
+    if (!w) { html += '<div class="h">·</div>'; continue; }
+    n++;
+    const a = 0.08 + 0.6 * w.c / 100, mark = (w.temp - w.tau <= 2 ? 'T' : '') + (w.wind >= 25 ? 'W' : '');
+    if (mark.includes('T')) tau = true; if (mark.includes('W')) wind = true;
+    html += `<div style="background:rgba(255,120,100,${a.toFixed(2)});color:${w.c > 60 ? '#200' : 'var(--fg)'}">${Math.round(w.c)}${mark ? '<br>' + mark : ''}</div>`;
+  }
+  html += '</div>';
+  if (!n) { box.innerHTML = ''; info.textContent = `Für diese Nacht gibt es noch keine Vorhersage (reicht ca. 7 Tage). Stand ${wolkenAlter()}.`; return; }
+  const f = t => hhmm(t, loc);
+  const klar = A.abschnitte(pts, p => { const w = wolkeBei(p.t); return dunkelBed(p) && w && w.c < 30 && (!ziel || p.ziel >= minAlt); });
+  html += `<div class="${klar.length ? 'hi' : ''}" style="margin:.3rem 0">${ziel ? 'Klar, dunkel, ohne Mond und Ziel hoch genug' : 'Klar, dunkel und ohne Mond'}: <b>${klar.length ? klar.map(a => f(a[0]) + '–' + f(a[1])).join(', ') + ` (${dauer(summe(klar))})` : 'leider nicht'}</b></div>`;
+  if (tau) html += '<div class="small hi">Taugefahr: Heizband von Anfang an einschalten.</div>';
+  if (wind) html += '<div class="small hi">Windig: Stativ niedrig lassen, Gewicht an den Haken.</div>';
+  box.innerHTML = html;
+  info.textContent = `Vorhersage für ${WOLKEN.ort}, geladen ${wolkenAlter()}${wolkenPasst(loc) ? '' : ' (anderer Ort, bitte aktualisieren)'}.`;
 }
 
 function zeichneNacht(pts, loc, ziel, minAlt) {
@@ -337,13 +403,15 @@ function nachtTabelle(datum, loc) {
     const pts = nachtDaten(dt, loc, null, 6);
     const dun = summe(A.abschnitte(pts, dunkelBed));
     const mitte = pts[Math.floor(pts.length / 2)];
-    zeilen.push({ dt, dun, mond: Math.round(mitte.illum * 100) });
+    const ws = pts.filter(p => p.sonne < -18).map(p => wolkeBei(p.t)).filter(Boolean);
+    const wolke = ws.length > 20 ? Math.round(ws.reduce((x, w) => x + w.c, 0) / ws.length) : null;
+    zeilen.push({ dt, dun, mond: Math.round(mitte.illum * 100), wolke });
   }
   const tage = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-  $('nTabelle').innerHTML = '<table><tr><th>Nacht</th><th class="num">mondfrei dunkel</th><th class="num">Mond</th></tr>' +
+  $('nTabelle').innerHTML = '<table><tr><th>Nacht</th><th class="num">mondfrei dunkel</th><th class="num">Mond</th><th class="num">Wolken</th></tr>' +
     zeilen.map(z => {
       const wd = tage[new Date(z.dt + 'T12:00:00Z').getUTCDay()];
-      return `<tr data-dt="${z.dt}" class="${z.dun >= 4 * 3600000 ? 'gut' : ''}" style="cursor:pointer"><td>${wd} ${z.dt.slice(8)}.${z.dt.slice(5, 7)}.</td><td class="num">${z.dun ? dauer(z.dun) : '–'}</td><td class="num">${z.mond} %</td></tr>`;
+      return `<tr data-dt="${z.dt}" class="${z.dun >= 4 * 3600000 ? 'gut' : ''}" style="cursor:pointer"><td>${wd} ${z.dt.slice(8)}.${z.dt.slice(5, 7)}.</td><td class="num">${z.dun ? dauer(z.dun) : '–'}</td><td class="num">${z.mond} %</td><td class="num">${z.wolke == null ? '–' : z.wolke + ' %'}</td></tr>`;
     }).join('') + '</table>';
   $('nTabelle').querySelectorAll('tr[data-dt]').forEach(tr => tr.onclick = () => { $('nDatum').value = tr.dataset.dt; nachtPlaner(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 }

@@ -9,7 +9,7 @@ Kleines Gerät mit Kompass und Neigungssensor zum Einnorden einer Nachführung (
 ## Was die App kann
 - **Ausrichten:** Bluetooth zur Ausrichthilfe, Live-Anzeige Azimut und Polhöhe, GPS-Standort ans Gerät, Akku, Temperatur und Luftdruck-Trend, Zielliste
 - **Polsucher:** wo Sigma Octantis (bzw. Polaris) im Polsucher stehen muss
-- **Nacht:** Dämmerung, Mond, mondfreie Zeit, bestes Zeitfenster für ein Ziel, 14-Nächte-Übersicht
+- **Nacht:** Dämmerung, Mond, mondfreie Zeit, Bewölkungsvorhersage, bestes Zeitfenster für ein Ziel, 14-Nächte-Übersicht
 - **Belichtung:** NPF-Regel und Nachführzeit für die Nikon Z50 II
 - **Checkliste**, **Logbuch** (Export als CSV/Sicherung), **Flatpanel** per Bluetooth
 - **Spickzettel** für Südafrika

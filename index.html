@@ -67,6 +67,9 @@
   .sw { width:40px; height:40px; min-width:0; padding:0; border-radius:50%; flex:0 0 auto !important; }
   .wrap { display:flex; flex-wrap:wrap; gap:6px; }
   .wrap button { width:auto; flex:1 1 30%; margin:0; }
+  .wstd { display:grid; grid-template-columns:repeat(13, 1fr); gap:2px; margin:.4rem 0; }
+  .wstd div { text-align:center; font-size:.7rem; border-radius:4px; padding:.2rem 0; font-variant-numeric:tabular-nums; }
+  .wstd .h { color:var(--dim); }
   .wrap button.sw { width:40px; height:40px; flex:0 0 40px; padding:0; border:2px solid var(--line); }
   a { color:var(--fg); }
 </style>
@@ -177,9 +180,16 @@
     <div id="nErgebnis"></div>
   </div>
   <div class="card">
+    <h2>Bewölkung (Vorhersage)</h2>
+    <div id="wolken"></div>
+    <div id="wolkenInfo" class="small"></div>
+    <button id="wolkenLaden">Vorhersage aktualisieren</button>
+    <p class="small">Je Stunde: Zahl = Wolken in %, helles Feld = bewölkt, dunkel = klar. T = Taugefahr (Heizband an), W = windig (Stativ wackelt). Quelle: Open-Meteo. Braucht Internet, die letzte Vorhersage bleibt gespeichert und ist auch ohne Netz zu sehen.</p>
+  </div>
+  <div class="card">
     <h2>Die nächsten 14 Nächte</h2>
     <div id="nTabelle"></div>
-    <p class="small">„Mondfrei dunkel“ = Sonne mehr als 18° unter dem Horizont und Mond untergegangen. Hervorgehoben: mindestens 4 Stunden. Antippen zeigt die Nacht oben.</p>
+    <p class="small">„Mondfrei dunkel“ = Sonne mehr als 18° unter dem Horizont und Mond untergegangen. „Wolken“ = Mittel über die dunkle Zeit, soweit die Vorhersage reicht (ca. 7 Tage). Hervorgehoben: mindestens 4 Stunden mondfrei dunkel. Antippen zeigt die Nacht oben.</p>
   </div>
 </section>
 
