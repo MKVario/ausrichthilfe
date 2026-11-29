@@ -388,7 +388,7 @@ function belichtung() {
   const npf = A.npf(N, f, PITCH, dec), r500 = 500 / (f * 1.5);
   const tAusr = A.nachfuehrZeit(fehler, f, PITCH, 1.5);
   const tMax = Math.min(tAusr, NOMAD_K / f, 300);
-  // Z50 II: im M-Modus hoechstens 30 s (danach nur Bulb/Time, dann geht der Intervall-Timer nicht)
+  // Z50 II: ohne 'Verlaengerte Belichtungszeiten (M)' hoechstens 30 s (danach nur Bulb/Time ohne Intervall-Timer)
   const kamMax = $('bLang').checked ? 900 : 30;
   const startFrei = abrunden(tMax / 2);
   const max = Math.min(abrunden(tMax), kamMax), start = Math.min(startFrei, kamMax);
@@ -398,7 +398,7 @@ function belichtung() {
   const iso = ISOS.find(i => i >= isoFrei * startFrei / start * 0.85) || 3200;
   $('bStart').textContent = zeitTxt(start);
   let grund = tAusr < NOMAD_K / f ? 'Grenze hier: Genauigkeit beim Einnorden.' : 'Grenze hier: Gleichlauf des Nomad.';
-  if (startFrei > kamMax) grund = `Grenze hier: die Kamera (${kamMax} s). Der Nomad würde bis ${zeitTxt(abrunden(tMax))} schaffen, darum ISO etwas höher.`;
+  if (startFrei > kamMax) grund = `Grenze hier: die Kamera (${kamMax} s). Der Nomad würde bis ${zeitTxt(abrunden(tMax))} schaffen, darum ISO etwas höher. Mit „Verlängerte Belichtungszeiten (M)“ geht mehr.`;
   $('bStartTxt').textContent = `bei f/${de(N)}, ISO ${iso}. ${grund} ${start < max ? 'Sind die Sterne im Probebild rund, Richtung „höchstens“ verlängern.' : ''}`;
   if (o === 0 && f >= 45) $('bStartTxt').textContent += ' Tipp: Das 50–250 ist bei 50 mm mit f/4,5 lichtstärker als das 16–50 (f/6,3).';
   $('bMax').textContent = zeitTxt(max);
@@ -411,7 +411,9 @@ function belichtung() {
 }
 $('bObj').onchange = () => belichtungObjektiv(true);
 ['bF'].forEach(id => $(id).oninput = belichtung);
-['bZiel', 'bAusr', 'bGesamt', 'bLang'].forEach(id => $(id).onchange = belichtung);
+['bZiel', 'bAusr', 'bGesamt'].forEach(id => $(id).onchange = belichtung);
+$('bLang').checked = store.get('bLang', true);
+$('bLang').onchange = () => { store.set('bLang', $('bLang').checked); belichtung(); };
 $('bBlende').onchange = () => { blendeGewaehlt = true; belichtung(); };
 $('bLog').onclick = () => {
   if (!belErgebnis) return;
