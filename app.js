@@ -370,17 +370,17 @@ function offeneBlende(o, f) {
 function belichtungObjektiv(neu) {
   const o = +$('bObj').value, ob = OBJ[o], s = $('bF');
   s.min = ob.min; s.max = ob.max;
-  if (neu) s.value = o === 0 ? 50 : 200;
+  if (neu) { s.value = o === 0 ? 50 : 200; blendeGewaehlt = false; }
   belichtung();
 }
-let belErgebnis = null;
+let belErgebnis = null, blendeGewaehlt = false;
 function belichtung() {
   const o = +$('bObj').value, f = +$('bF').value;
   const offen = Math.round(offeneBlende(o, f) * 10) / 10;
   const alt = $('bBlende').value;
   $('bBlende').innerHTML = BLENDEN.filter(n => n >= offen - 0.05).map(n => `<option value="${n}">f/${de(n)}</option>`).join('');
   if (!BLENDEN.some(n => Math.abs(n - offen) < 0.05)) $('bBlende').insertAdjacentHTML('afterbegin', `<option value="${offen}">f/${de(offen)} (offen)</option>`);
-  if ([...$('bBlende').options].some(x => x.value === alt)) $('bBlende').value = alt; else $('bBlende').selectedIndex = 0;
+  if (blendeGewaehlt && [...$('bBlende').options].some(x => x.value === alt)) $('bBlende').value = alt; else $('bBlende').selectedIndex = 0;
   const N = +$('bBlende').value;
   const zi = $('bZiel').value, dec = zi === '' ? 0 : ZIELE[+zi].dec;
   const fehler = +$('bAusr').value;
@@ -388,11 +388,18 @@ function belichtung() {
   const npf = A.npf(N, f, PITCH, dec), r500 = 500 / (f * 1.5);
   const tAusr = A.nachfuehrZeit(fehler, f, PITCH, 1.5);
   const tMax = Math.min(tAusr, NOMAD_K / f, 300);
-  const max = abrunden(tMax), start = abrunden(tMax / 2);
-  const iso = start >= 60 ? 800 : start >= 20 ? 1600 : 3200;
+  // Z50 II: im M-Modus hoechstens 30 s (danach nur Bulb/Time, dann geht der Intervall-Timer nicht)
+  const kamMax = $('bLang').checked ? 900 : 30;
+  const startFrei = abrunden(tMax / 2);
+  const max = Math.min(abrunden(tMax), kamMax), start = Math.min(startFrei, kamMax);
+  // ISO wie fuer die ungebremste Zeit, dann um die gekuerzte Zeit hochgerechnet (volle Stufen, hoechstens 3200, sonst rauscht es zu stark)
+  const isoFrei = startFrei >= 60 ? 800 : startFrei >= 20 ? 1600 : 3200;
+  const ISOS = [800, 1600, 3200];
+  const iso = ISOS.find(i => i >= isoFrei * startFrei / start * 0.85) || 3200;
   $('bStart').textContent = zeitTxt(start);
-  const grund = tAusr < NOMAD_K / f ? 'Grenze hier: Genauigkeit beim Einnorden.' : 'Grenze hier: Gleichlauf des Nomad.';
-  $('bStartTxt').textContent = `bei f/${de(N)}, ISO ${iso}. ${grund} Sind die Sterne im Probebild rund, Richtung „höchstens“ verlängern.`;
+  let grund = tAusr < NOMAD_K / f ? 'Grenze hier: Genauigkeit beim Einnorden.' : 'Grenze hier: Gleichlauf des Nomad.';
+  if (startFrei > kamMax) grund = `Grenze hier: die Kamera (${kamMax} s). Der Nomad würde bis ${zeitTxt(abrunden(tMax))} schaffen, darum ISO etwas höher.`;
+  $('bStartTxt').textContent = `bei f/${de(N)}, ISO ${iso}. ${grund} ${start < max ? 'Sind die Sterne im Probebild rund, Richtung „höchstens“ verlängern.' : ''}`;
   if (o === 0 && f >= 45) $('bStartTxt').textContent += ' Tipp: Das 50–250 ist bei 50 mm mit f/4,5 lichtstärker als das 16–50 (f/6,3).';
   $('bMax').textContent = zeitTxt(max);
   $('bNpf').textContent = zeitTxt(Math.max(0.5, Math.floor(npf * 10) / 10)).replace(/^0,/, '0,');
@@ -404,7 +411,8 @@ function belichtung() {
 }
 $('bObj').onchange = () => belichtungObjektiv(true);
 ['bF'].forEach(id => $(id).oninput = belichtung);
-['bBlende', 'bZiel', 'bAusr', 'bGesamt'].forEach(id => $(id).onchange = belichtung);
+['bZiel', 'bAusr', 'bGesamt', 'bLang'].forEach(id => $(id).onchange = belichtung);
+$('bBlende').onchange = () => { blendeGewaehlt = true; belichtung(); };
 $('bLog').onclick = () => {
   if (!belErgebnis) return;
   logFormLeeren();
