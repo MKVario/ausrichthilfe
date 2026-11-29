@@ -1,0 +1,1049 @@
+// Ausrichthilfe fuer den MSM Nomad (Polausrichtung Stativ/Wiege)
+// Zeigt, wie weit Azimut (wahrer Sued bzw. Nord) und Polhoehe noch daneben liegen.
+//
+// Hardware: ESP32-C3 (SuperMini oder XIAO ESP32C3), OLED SSD1306/SH1106/SH1107 (I2C), Taster, LiPo + TP4056-Lader, Schiebeschalter
+// Sensor (automatisch erkannt, alle am selben I2C-Bus):
+//   a) GY-521 (MPU6050) + GY-273/GY-271 (QMC5883L, QMC5883P oder HMC5883L)
+//   b) GY-87 (MPU6050 + HMC/QMC auf einer Platine)
+//   c) BNO085 / BNO080 (z. B. Adafruit 4754, SparkFun, GY-BNO08x)
+//
+// Bedienung (ein Taster):
+//   kurz          -> naechste Anzeige: LIBELLE -> PLATTE -> ACHSE -> ZIEL -> INFO
+//   lang (1 s)    -> Menue. Im Menue: kurz = naechster Punkt, lang = auswaehlen
+//
+// Anzeigen:
+//   LIBELLE: Stativ/Nivellierbasis waagrecht stellen (Geraet flach auflegen), Blase + Neigung laengs/quer.
+//   PLATTE: Geraet liegt flach auf der Wiegenplatte (dort, wo der Nomad sitzt) oder ist auf deren 1/4"-Schraube
+//           geschraubt. Wie herum es liegt, ist egal: gerechnet wird mit der Neigung der Platte.
+//   ACHSE:  Die Pfeilspitze auf dem Deckel zeigt selbst zum Pol (z. B. Geraet an eine Kante angelegt).
+//   Pfeile: <  >  = Wiege nach links/rechts drehen (du stehst hinter dem Tracker und schaust Richtung Pol)
+//           ^  v  = Polhoehe hoeher/tiefer stellen.  "OK" = innerhalb 0.3 Grad.
+//   ZIEL:   wie ACHSE, aber Sollwert = ein Himmelsobjekt (Menue "Ziel"). Braucht die Uhrzeit vom Handy.
+//   Handy:  App (Bluetooth, siehe Ordner app/) schickt GPS-Position und Uhrzeit, zeigt die Werte live.
+//           Menue "Handy verbinden" -> WLAN "Ausrichthilfe", Browser 192.168.4.1: Firmware-Update (und Uhrzeit/Ort von Hand).
+//
+// Erst-Einrichtung (Menue): 1. "6 Seiten"  2. "Kompass kal."  3. "Lage 180"  -> wird dauerhaft gespeichert.
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <U8g2lib.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Update.h>
+#include <Adafruit_BNO08x.h>
+#include <math.h>
+#include <sys/time.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLE2902.h>
+
+// ---------- Anpassen ----------
+#define PIN_SDA    6
+#define PIN_SCL    7
+#define PIN_BTN    5      // Taster gegen GND
+#define PIN_VBAT   3      // Akku ueber Teiler 100k/100k (Mitte an GPIO3)
+#define PIN_LED    8      // blaue Onboard-LED (wird ausgeschaltet)
+#define OLED_TYP    2     // 0 = 0,96" SSD1306 128x64, 1 = 1,3" SH1106 128x64, 2 = 1,5" SH1107 128x128
+#define TOL_OK     0.3f   // Grad: ab hier "OK"
+
+struct Ort { char name[12]; float lat; float lon; float decl; float dip; float feld; };
+// Werte aus dem Erdmagnetfeldmodell WMM2025 fuer Januar 2027.
+// lat: Breite (Sued negativ), lon: Laenge (Ost positiv), decl: Missweisung (Ost positiv), dip: Inklination, feld: Gesamtfeld in uT
+Ort ORTE[] = {   // Kruger-Camps von Nord nach Sued: die Missweisung aendert sich im Park um 4,5 Grad!
+  {"Punda Maria", -22.69f, 31.02f, -16.5f, -59.0f, 29.6f},
+  {"Shingwedzi",  -23.11f, 31.43f, -17.3f, -59.1f, 29.6f},
+  {"Letaba",      -23.85f, 31.58f, -18.5f, -59.6f, 29.5f},
+  {"Olifants",    -24.01f, 31.74f, -18.8f, -59.6f, 29.5f},
+  {"Satara",      -24.39f, 31.78f, -19.4f, -59.8f, 29.5f},
+  {"Skukuza",     -24.99f, 31.59f, -20.3f, -60.2f, 29.3f},
+  {"Lower Sabie", -25.12f, 31.92f, -20.7f, -60.2f, 29.4f},
+  {"Pretoriusk.", -25.17f, 31.27f, -20.5f, -60.4f, 29.2f},
+  {"Berg-en-Dal", -25.43f, 31.45f, -21.0f, -60.4f, 29.2f},
+  {"Wilderness",  -33.99f, 22.58f, -29.1f, -63.5f, 25.7f},   // Wilderness/George
+  {"Test Nord",    49.0f,   8.4f,   3.7f,  65.0f, 48.9f},    // Zuhause testen (Suedwest-DE), Ziel = Polarstern-Richtung
+  {"Eigener Ort", -30.0f,  25.0f, -24.0f, -62.0f, 27.0f},    // wird vom Handy gesetzt (Menue "Handy verbinden")
+};
+const uint8_t ORT_EIGEN = sizeof(ORTE) / sizeof(ORTE[0]) - 1;
+// Erdfeld im suedlichen Afrika (22-35 S, 16-33 O) als Naeherung an WMM2025/2027, Fehler < 0,6 Grad
+bool feldModell(float la, float lo, Ort &o) {
+  if (la > -21 || la < -36 || lo < 15 || lo > 34) return false;
+  o.decl = 22.71456f + 1.836891f*la + 0.406698f*lo + 0.017343f*la*la - 0.003827f*lo*lo + 0.021605f*la*lo;
+  o.dip  = -41.029628f + 2.138687f*la + 0.576535f*lo + 0.038553f*la*la - 0.000835f*lo*lo + 0.009073f*la*lo;
+  o.feld = 45.343471f + 0.90826f*la - 0.437422f*lo + 0.008622f*la*la + 0.007534f*lo*lo - 0.009576f*la*lo;
+  return true;
+}
+// Ziele fuer die Anzeige ZIEL (J2000, Grad)
+struct Ziel { char name[18]; float ra, dec; };
+Ziel ZIELE[] = {
+  {"Gr. Mag. Wolke", 80.89f, -69.76f},
+  {"Kl. Mag. Wolke", 13.19f, -72.83f},
+  {"Carina-Nebel", 161.27f, -59.68f},
+  {"Kreuz d. Suedens", 186.75f, -60.0f},
+  {"Omega Centauri", 201.70f, -47.48f},
+  {"47 Tucanae", 6.02f, -72.08f},
+  {"Orionnebel", 83.82f, -5.39f},
+  {"Milchstr.-Zentrum", 266.42f, -29.01f},
+  {"Sigma Octantis", 317.19f, -88.96f},
+  {"Polarstern", 37.95f, 89.26f},
+  {"App-Ziel", 10.68f, 41.27f},   // wird von der Handy-App gesetzt (Liste mit Nord- und Suedhimmel)
+};
+const uint8_t N_ZIELE = sizeof(ZIELE) / sizeof(ZIELE[0]);
+const uint8_t ZIEL_APP = N_ZIELE - 1;
+const uint8_t N_ORTE = sizeof(ORTE) / sizeof(ORTE[0]);
+const uint8_t KONTRAST[] = {0, 6, 30, 120, 255};   // Stufe 0 = dunkelste
+const char *OTA_SSID = "Ausrichthilfe";
+const char *OTA_PASS = "sternenhimmel";   // mind. 8 Zeichen
+// ------------------------------
+
+#if OLED_TYP == 2
+// 1,5"-Module mit SH1107: falls das Bild verschoben ist, U8G2_SH1107_SEEED_128X128_F_HW_I2C oder ..._PIMORONI_... probieren
+U8G2_SH1107_128X128_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
+const bool BIG = true;
+#elif OLED_TYP == 1
+U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
+const bool BIG = false;
+#else
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
+const bool BIG = false;
+#endif
+Preferences prefs;
+Adafruit_BNO08x bno(-1);
+
+// ---------- Vektoren ----------
+struct V3 { float x, y, z; };
+static V3 v3(float x, float y, float z) { V3 r = {x, y, z}; return r; }
+static V3 operator+(V3 a, V3 b) { return v3(a.x + b.x, a.y + b.y, a.z + b.z); }
+static V3 operator-(V3 a, V3 b) { return v3(a.x - b.x, a.y - b.y, a.z - b.z); }
+static V3 operator*(V3 a, float s) { return v3(a.x * s, a.y * s, a.z * s); }
+static float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+static V3 cross(V3 a, V3 b) { return v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
+static float len(V3 a) { return sqrtf(dot(a, a)); }
+static V3 norm(V3 a) { float l = len(a); return l > 1e-9f ? a * (1.0f / l) : v3(0, 0, 1); }
+static float comp(V3 a, int i) { return i == 0 ? a.x : (i == 1 ? a.y : a.z); }
+static float deg(float r) { return r * 57.2957795f; }
+static float wrap180(float a) { while (a > 180) a -= 360; while (a <= -180) a += 360; return a; }
+static float wrap360(float a) { while (a >= 360) a -= 360; while (a < 0) a += 360; return a; }
+
+// ---------- Kalibrierung (dauerhaft) ----------
+struct Cal {
+  uint32_t magic;
+  float magOff[3], magScl[3];   // Magnetometer: Hard-/Soft-Iron (in uT, im eigenen Achsensystem)
+  int8_t map[9];                // Achsen-Zuordnung Magnetometer -> Beschleunigungssensor (3x3, Eintraege -1/0/1)
+  float accOff[3], accScl[3];   // Beschleunigung: 6-Seiten-Kalibrierung
+  float nc[3];                  // Gehaeuse-Normale (Deckel oben) im Sensor-System
+  float feldRef;                // Feldstaerke bei der Kalibrierung (uT)
+  uint8_t flags;                // Bit0 Kompass, Bit1 6-Seiten, Bit2 Lage
+};
+const uint32_t CAL_MAGIC = 0xA11C0DE3;
+Cal cal;
+enum { SCR_LIBELLE, SCR_PLATTE, SCR_ACHSE, SCR_ZIEL, SCR_INFO, SCR_N };
+uint8_t ortIdx = 0, kontrast = 1, screen = SCR_LIBELLE, zielIdx = 0;
+bool zeitOk = false;   // Uhrzeit vom Handy erhalten (geht beim Ausschalten verloren)
+
+void calDefaults() {
+  memset(&cal, 0, sizeof(cal));
+  cal.magic = CAL_MAGIC;
+  for (int i = 0; i < 3; i++) { cal.magScl[i] = 1; cal.accScl[i] = 1; }
+  cal.map[0] = cal.map[4] = cal.map[8] = 1;
+  cal.nc[2] = 1;
+  cal.feldRef = 0;
+}
+void saveAll() {
+  prefs.putBytes("cal", &cal, sizeof(cal));
+  prefs.putUChar("ort", ortIdx);
+  prefs.putUChar("kon", kontrast);
+  prefs.putUChar("ziel", zielIdx);
+  prefs.putBytes("appziel", &ZIELE[ZIEL_APP], sizeof(Ziel));
+  prefs.putBytes("eigen", &ORTE[ORT_EIGEN], sizeof(Ort));
+}
+
+// ---------- Sensoren ----------
+enum MagTyp { MAG_NONE, MAG_QMC5883L, MAG_QMC5883P, MAG_HMC5883L };
+const char *MAG_NAMES[] = {"-", "QMC5883L", "QMC5883P", "HMC5883L"};
+MagTyp magTyp = MAG_NONE;
+bool haveMpu = false, haveBno = false;
+uint8_t mpuAddr = 0x68, bnoAcc = 0;
+V3 rawAcc = {0, 0, 1}, rawMag = {1, 0, 0};   // rawAcc in g ("oben"), rawMag in uT (eigene Achsen)
+bool newAcc = false, newMag = false;
+
+bool i2cPresent(uint8_t a) { Wire.beginTransmission(a); return Wire.endTransmission() == 0; }
+void wr(uint8_t a, uint8_t r, uint8_t v) { Wire.beginTransmission(a); Wire.write(r); Wire.write(v); Wire.endTransmission(); }
+bool rd(uint8_t a, uint8_t r, uint8_t *buf, uint8_t n) {
+  Wire.beginTransmission(a); Wire.write(r);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom((int)a, (int)n) != n) return false;
+  for (uint8_t i = 0; i < n; i++) buf[i] = Wire.read();
+  return true;
+}
+
+void initSensors() {
+  // 1) BNO085 / BNO080
+  for (uint8_t a : {0x4A, 0x4B}) {
+    if (i2cPresent(a) && bno.begin_I2C(a, &Wire)) { haveBno = true; break; }
+  }
+  if (haveBno) {
+    Wire.setClock(100000);
+    bno.enableReport(SH2_GRAVITY, 20000);
+    bno.enableReport(SH2_MAGNETIC_FIELD_CALIBRATED, 20000);
+    return;
+  }
+  // 2) MPU6050 (auch GY-87): aufwecken, Tiefpass 5 Hz, +-2 g, I2C-Bypass fuer den Kompass auf dem GY-87
+  for (uint8_t a : {0x68, 0x69}) if (i2cPresent(a)) { mpuAddr = a; haveMpu = true; break; }
+  if (haveMpu) {
+    wr(mpuAddr, 0x6B, 0x01); delay(50);
+    wr(mpuAddr, 0x1A, 0x06);
+    wr(mpuAddr, 0x1C, 0x00);
+    wr(mpuAddr, 0x6A, 0x00);
+    wr(mpuAddr, 0x37, 0x02);
+    delay(10);
+  }
+  // 3) Kompass (GY-87/HW-290: HMC5883L an 0x1E oder QMC5883L-Klon an 0x0D, beide hinter dem MPU-Bypass)
+  //    bis zu 3 Versuche, weil manche Module nach dem Einschalten etwas brauchen
+  uint8_t id[3];
+  for (int versuch = 0; versuch < 3 && magTyp == MAG_NONE; versuch++) {
+  if (versuch > 0) { delay(100); if (haveMpu) { wr(mpuAddr, 0x6A, 0x00); wr(mpuAddr, 0x37, 0x02); delay(20); } }
+  if (i2cPresent(0x1E) && rd(0x1E, 0x0A, id, 3) && id[0] == 'H') {
+    magTyp = MAG_HMC5883L;
+    wr(0x1E, 0x00, 0x70);   // 8-fach mitteln, 15 Hz
+    wr(0x1E, 0x01, 0x20);   // +-1,3 Gauss, 1090 LSB/Gauss
+    wr(0x1E, 0x02, 0x00);   // Dauerbetrieb
+  } else if (i2cPresent(0x0D)) {
+    magTyp = MAG_QMC5883L;
+    wr(0x0D, 0x0A, 0x80); delay(10);   // Soft-Reset
+    wr(0x0D, 0x0B, 0x01);   // SET/RESET-Periode
+    wr(0x0D, 0x09, 0x05);   // OSR 512, +-2 Gauss, 50 Hz, Dauerbetrieb
+  } else if (i2cPresent(0x2C)) {
+    magTyp = MAG_QMC5883P;
+    wr(0x2C, 0x29, 0x06);   // Achsenvorzeichen
+    wr(0x2C, 0x0B, 0x08);   // +-8 Gauss, SET/RESET an
+    wr(0x2C, 0x0A, 0xCF);   // Dauerbetrieb, 200 Hz, Filter
+  }
+  }
+}
+
+void readSensors() {
+  if (haveBno) {
+    if (bno.wasReset()) {
+      bno.enableReport(SH2_GRAVITY, 20000);
+      bno.enableReport(SH2_MAGNETIC_FIELD_CALIBRATED, 20000);
+    }
+    sh2_SensorValue_t ev;
+    while (bno.getSensorEvent(&ev)) {
+      if (ev.sensorId == SH2_GRAVITY) {
+        rawAcc = v3(ev.un.gravity.x, ev.un.gravity.y, ev.un.gravity.z) * (1.0f / 9.80665f); newAcc = true;
+      } else if (ev.sensorId == SH2_MAGNETIC_FIELD_CALIBRATED) {
+        rawMag = v3(ev.un.magneticField.x, ev.un.magneticField.y, ev.un.magneticField.z); newMag = true;
+        bnoAcc = ev.status & 3;
+      }
+    }
+    return;
+  }
+  uint8_t b[6];
+  if (haveMpu && rd(mpuAddr, 0x3B, b, 6)) {
+    rawAcc = v3((int16_t)(b[0] << 8 | b[1]), (int16_t)(b[2] << 8 | b[3]), (int16_t)(b[4] << 8 | b[5])) * (1.0f / 16384.0f);
+    newAcc = true;
+  }
+  switch (magTyp) {
+    case MAG_QMC5883L:
+      if (rd(0x0D, 0x00, b, 6))
+        { rawMag = v3((int16_t)(b[1] << 8 | b[0]), (int16_t)(b[3] << 8 | b[2]), (int16_t)(b[5] << 8 | b[4])) * (1.0f / 120.0f); newMag = true; }
+      break;
+    case MAG_QMC5883P:
+      if (rd(0x2C, 0x01, b, 6))
+        { rawMag = v3((int16_t)(b[1] << 8 | b[0]), (int16_t)(b[3] << 8 | b[2]), (int16_t)(b[5] << 8 | b[4])) * (1.0f / 37.5f); newMag = true; }
+      break;
+    case MAG_HMC5883L:   // Reihenfolge X, Z, Y
+      if (rd(0x1E, 0x03, b, 6))
+        { rawMag = v3((int16_t)(b[0] << 8 | b[1]), (int16_t)(b[4] << 8 | b[5]), (int16_t)(b[2] << 8 | b[3])) * (1.0f / 10.9f); newMag = true; }
+      break;
+    default: break;
+  }
+}
+
+
+// ---------- Luftdruck und Temperatur (BMP180 auf dem GY-87, auch BMP280) ----------
+// Temperatur = im Gehaeuse (etwas waermer als draussen), fuer das Logbuch/Darks.
+// Luftdruck-Trend ueber bis zu 3 Stunden als einfache Wetterwarnung.
+uint8_t bmpTyp = 0, bmpAddr = 0;   // 0 = keiner, 1 = BMP180, 2 = BMP280
+int16_t b1_ac1, b1_ac2, b1_ac3, b1_b1, b1_b2, b1_mc, b1_md; uint16_t b1_ac4, b1_ac5, b1_ac6;
+uint16_t b2_t1, b2_p1; int16_t b2_t2, b2_t3, b2_p[10];
+float bmpTemp = NAN, bmpDruck = NAN;          // Grad C, hPa (geglaettet)
+float druckHist[19]; int druckN = 0;          // alle 10 min ein Wert, 3 Stunden
+uint32_t lastBmp = 0, lastHist = 0;
+
+void bmpInit() {
+  uint8_t id;
+  for (uint8_t a : {0x77, 0x76}) {
+    if (!i2cPresent(a) || !rd(a, 0xD0, &id, 1)) continue;
+    uint8_t c[24];
+    if (id == 0x55 && rd(a, 0xAA, c, 22)) {
+      auto s16 = [&](int i) { return (int16_t)(c[i] << 8 | c[i + 1]); };
+      b1_ac1 = s16(0); b1_ac2 = s16(2); b1_ac3 = s16(4); b1_ac4 = (uint16_t)s16(6); b1_ac5 = (uint16_t)s16(8); b1_ac6 = (uint16_t)s16(10);
+      b1_b1 = s16(12); b1_b2 = s16(14); b1_mc = s16(18); b1_md = s16(20);
+      bmpTyp = 1; bmpAddr = a; return;
+    }
+    if ((id == 0x58 || id == 0x60) && rd(a, 0x88, c, 24)) {   // BMP280 (0x60 = BME280, Feuchte wird nicht genutzt)
+      auto u = [&](int i) { return (uint16_t)(c[i + 1] << 8 | c[i]); };
+      b2_t1 = u(0); b2_t2 = (int16_t)u(2); b2_t3 = (int16_t)u(4); b2_p1 = u(6);
+      for (int k = 2; k <= 9; k++) b2_p[k] = (int16_t)u(6 + (k - 1) * 2);
+      wr(a, 0xF5, 0xB0); wr(a, 0xF4, 0x57);   // 1 s Takt, Filter 16, Normalbetrieb
+      bmpTyp = 2; bmpAddr = a; return;
+    }
+  }
+}
+bool bmpLesen(float &t, float &p) {
+  uint8_t b[6];
+  if (bmpTyp == 1) {
+    const int oss = 3;
+    wr(bmpAddr, 0xF4, 0x2E); delay(5);
+    if (!rd(bmpAddr, 0xF6, b, 2)) return false;
+    int32_t ut = b[0] << 8 | b[1];
+    wr(bmpAddr, 0xF4, 0x34 + (oss << 6)); delay(26);
+    if (!rd(bmpAddr, 0xF6, b, 3)) return false;
+    int32_t up = (((int32_t)b[0] << 16) | ((int32_t)b[1] << 8) | b[2]) >> (8 - oss);
+    int32_t x1 = ((ut - (int32_t)b1_ac6) * (int32_t)b1_ac5) >> 15;
+    int32_t x2 = ((int32_t)b1_mc << 11) / (x1 + b1_md);
+    int32_t b5 = x1 + x2;
+    t = ((b5 + 8) >> 4) / 10.0f;
+    int32_t b6 = b5 - 4000;
+    x1 = (b1_b2 * ((b6 * b6) >> 12)) >> 11; x2 = (b1_ac2 * b6) >> 11;
+    int32_t x3 = x1 + x2, b3 = ((((int32_t)b1_ac1 * 4 + x3) << oss) + 2) / 4;
+    x1 = (b1_ac3 * b6) >> 13; x2 = (b1_b1 * ((b6 * b6) >> 12)) >> 16; x3 = ((x1 + x2) + 2) >> 2;
+    uint32_t b4 = ((uint32_t)b1_ac4 * (uint32_t)(x3 + 32768)) >> 15;
+    uint32_t b7 = ((uint32_t)up - b3) * (uint32_t)(50000 >> oss);
+    int32_t pa = b7 < 0x80000000 ? (b7 * 2) / b4 : (b7 / b4) * 2;
+    x1 = (pa >> 8) * (pa >> 8); x1 = (x1 * 3038) >> 16; x2 = (-7357 * pa) >> 16;
+    pa += (x1 + x2 + 3791) >> 4;
+    p = pa / 100.0f; return true;
+  }
+  if (bmpTyp == 2) {
+    if (!rd(bmpAddr, 0xF7, b, 6)) return false;
+    int32_t ap = ((int32_t)b[0] << 12) | ((int32_t)b[1] << 4) | (b[2] >> 4);
+    int32_t at = ((int32_t)b[3] << 12) | ((int32_t)b[4] << 4) | (b[5] >> 4);
+    double v1 = (at / 16384.0 - b2_t1 / 1024.0) * b2_t2;
+    double v2 = (at / 131072.0 - b2_t1 / 8192.0); v2 = v2 * v2 * b2_t3;
+    double tf = v1 + v2; t = tf / 5120.0;
+    v1 = tf / 2.0 - 64000.0; v2 = v1 * v1 * b2_p[6] / 32768.0; v2 += v1 * b2_p[5] * 2.0; v2 = v2 / 4.0 + b2_p[4] * 65536.0;
+    v1 = (b2_p[3] * v1 * v1 / 524288.0 + b2_p[2] * v1) / 524288.0; v1 = (1.0 + v1 / 32768.0) * b2_p1;
+    if (v1 == 0) return false;
+    double pa = 1048576.0 - ap; pa = (pa - v2 / 4096.0) * 6250.0 / v1;
+    v1 = b2_p[9] * pa * pa / 2147483648.0; v2 = pa * b2_p[8] / 32768.0; pa += (v1 + v2 + b2_p[7]) / 16.0;
+    p = pa / 100.0; return true;
+  }
+  return false;
+}
+// im loop(): alle 10 s messen, alle 10 min einen Wert fuer den Trend merken
+void bmpSchritt() {
+  if (!bmpTyp || millis() - lastBmp < 10000) return;
+  lastBmp = millis();
+  float t, p;
+  if (!bmpLesen(t, p) || p < 300 || p > 1200) return;
+  bmpTemp = isnan(bmpTemp) ? t : bmpTemp + (t - bmpTemp) * 0.3f;
+  bmpDruck = isnan(bmpDruck) ? p : bmpDruck + (p - bmpDruck) * 0.3f;
+  if (druckN == 0 || millis() - lastHist >= 600000UL) {
+    lastHist = millis();
+    if (druckN == 19) { memmove(druckHist, druckHist + 1, 18 * sizeof(float)); druckN = 18; }
+    druckHist[druckN++] = bmpDruck;
+  }
+}
+// Aenderung in hPa, hochgerechnet auf 3 Stunden (NAN, solange weniger als 40 min Daten)
+float druckTrend3h() {
+  if (druckN < 1) return NAN;
+  float span = (druckN - 1) * 10.0f + (millis() - lastHist) / 60000.0f;
+  if (span < 40) return NAN;
+  return (bmpDruck - druckHist[0]) * 180.0f / span;
+}
+
+bool sensorsOk() { return haveBno || (haveMpu && magTyp != MAG_NONE); }
+const char *sensorName() {
+  static char s[24];
+  if (haveBno) return "BNO08x";
+  snprintf(s, sizeof(s), "%s+%s", haveMpu ? "MPU6050" : "-", MAG_NAMES[magTyp]);
+  return s;
+}
+
+V3 applyMap(const int8_t *m, V3 a) {
+  return v3(m[0] * a.x + m[1] * a.y + m[2] * a.z, m[3] * a.x + m[4] * a.y + m[5] * a.z, m[6] * a.x + m[7] * a.y + m[8] * a.z);
+}
+V3 accCal(V3 a) { return v3((a.x - cal.accOff[0]) / cal.accScl[0], (a.y - cal.accOff[1]) / cal.accScl[1], (a.z - cal.accOff[2]) / cal.accScl[2]); }
+V3 magHS(V3 m) {   // nur Hard-/Soft-Iron (eigene Achsen)
+  if (haveBno) return m;
+  return v3((m.x - cal.magOff[0]) * cal.magScl[0], (m.y - cal.magOff[1]) * cal.magScl[1], (m.z - cal.magOff[2]) * cal.magScl[2]);
+}
+V3 magCal(V3 m) { return haveBno ? m : applyMap(cal.map, magHS(m)); }
+
+// geglaettete, kalibrierte Werte (Sensor-System)
+V3 fUp = {0, 0, 1}, fMag = {1, 0, 0};
+void filterStep() {
+  readSensors();
+  const float k = 0.12f;
+  if (newAcc) { fUp = fUp + (accCal(rawAcc) - fUp) * k; newAcc = false; }
+  if (newMag) { fMag = fMag + (magCal(rawMag) - fMag) * k; newMag = false; }
+}
+
+// ---------- Taster ----------
+uint32_t btnDown = 0; bool btnHeld = false, longFired = false;
+int btnEvent() {   // 0 nichts, 1 kurz, 2 lang
+  bool p = digitalRead(PIN_BTN) == LOW;
+  uint32_t t = millis();
+  if (p && !btnHeld) { btnHeld = true; btnDown = t; longFired = false; }
+  if (p && btnHeld && !longFired && t - btnDown > 900) { longFired = true; return 2; }
+  if (!p && btnHeld) { btnHeld = false; if (!longFired && t - btnDown > 30) return 1; }
+  return 0;
+}
+
+// ---------- Anzeige-Helfer ----------
+void applyContrast() {
+  u8g2.setContrast(KONTRAST[kontrast]);
+  if (kontrast == 0) { u8g2.sendF("ca", 0xD9, 0x11); u8g2.sendF("ca", 0xDB, 0x00); }   // extra dunkel
+  else               { u8g2.sendF("ca", 0xD9, 0xF1); u8g2.sendF("ca", 0xDB, 0x40); }
+}
+void msg(const char *a, const char *b = "", const char *c = "", const char *d = "", const char *e = "") {
+  u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
+  const char *l[] = {a, b, c, d, e};
+  for (int i = 0; i < 5; i++) u8g2.drawStr(0, 10 + i * 12, l[i]);
+  u8g2.sendBuffer();
+}
+int waitButton() { int e; while ((e = btnEvent()) == 0) { filterStep(); delay(10); } return e; }
+
+float battVolt() {
+  uint32_t mv = 0; for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(PIN_VBAT);
+  return mv / 8.0f * 2.0f / 1000.0f;
+}
+int battPct(float v) {
+  if (v < 2.5f) return -1;   // kein Akku angeschlossen (USB)
+  const float t[] = {3.30f, 3.60f, 3.70f, 3.75f, 3.80f, 3.87f, 3.95f, 4.05f, 4.15f};
+  for (int i = 0; i < 9; i++) if (v < t[i]) return i * 100 / 8;
+  return 100;
+}
+
+// ---------- Kalibrier-Routinen ----------
+// 1) 6 Seiten: Gehaeuse nacheinander auf alle 6 Seiten legen (Tisch muss nicht exakt waagrecht sein)
+void calSixSides() {
+  float pos[3] = {0, 0, 0}, neg[3] = {0, 0, 0}; bool got[6] = {false};
+  const char *lab[6] = {"X+", "X-", "Y+", "Y-", "Z+", "Z-"};
+  V3 buf[40]; int n = 0; uint32_t last = 0;
+  while (true) {
+    int e = btnEvent();
+    if (e == 2) { msg("Abgebrochen"); delay(1000); return; }
+    if (millis() - last < 25) { delay(2); continue; }
+    last = millis();
+    readSensors();
+    if (!newAcc) continue;
+    newAcc = false;
+    buf[n++ % 40] = rawAcc;
+    // still? (letzte 40 Werte = 1 s)
+    int done = 0; for (int i = 0; i < 6; i++) done += got[i];
+    char l2[32] = "", l3[32] = "";
+    for (int i = 0; i < 6; i++) { strcat(l2, lab[i]); strcat(l2, got[i] ? "* " : "_ "); }
+    if (n >= 40) {
+      V3 mean = {0, 0, 0}; for (int i = 0; i < 40; i++) mean = mean + buf[i]; mean = mean * (1.0f / 40);
+      float dev = 0; for (int i = 0; i < 40; i++) dev = fmaxf(dev, len(buf[i] - mean));
+      int ax = 0; for (int i = 1; i < 3; i++) if (fabsf(comp(mean, i)) > fabsf(comp(mean, ax))) ax = i;
+      float v = comp(mean, ax);
+      if (dev < 0.015f && fabsf(v) > 0.8f) {
+        int slot = ax * 2 + (v < 0);
+        if (!got[slot]) { got[slot] = true; if (v > 0) pos[ax] = v; else neg[ax] = v; n = 0; }
+        snprintf(l3, sizeof(l3), "liegt: %s ruhig", lab[slot]);
+      } else snprintf(l3, sizeof(l3), "%s", dev < 0.015f ? "Seite flach legen" : "...still halten");
+    }
+    if (done == 6) break;
+    msg("6 SEITEN", "Auf jede Seite legen,", l3, l2, "lang = Abbruch");
+  }
+  for (int i = 0; i < 3; i++) { cal.accOff[i] = (pos[i] + neg[i]) / 2; cal.accScl[i] = (pos[i] - neg[i]) / 2; }
+  cal.flags |= 2; saveAll();
+  char a[32], b[32];
+  snprintf(a, sizeof(a), "Off %.3f %.3f %.3f", cal.accOff[0], cal.accOff[1], cal.accOff[2]);
+  snprintf(b, sizeof(b), "Scl %.3f %.3f %.3f", cal.accScl[0], cal.accScl[1], cal.accScl[2]);
+  msg("6 Seiten gespeichert", a, b, "", "Taste = weiter"); waitButton();
+}
+
+// 2) Kompass: langsam in alle Richtungen drehen. Danach Ellipsoid-Fit + automatische Achsen-Erkennung.
+const int MAXS = 500;
+V3 sMag[MAXS], sAcc[MAXS];
+
+bool solve6(double A[6][7]) {   // Gauss-Elimination, Ergebnis in Spalte 6
+  for (int c = 0; c < 6; c++) {
+    int p = c; for (int r = c + 1; r < 6; r++) if (fabs(A[r][c]) > fabs(A[p][c])) p = r;
+    if (fabs(A[p][c]) < 1e-12) return false;
+    for (int k = 0; k < 7; k++) { double t = A[c][k]; A[c][k] = A[p][k]; A[p][k] = t; }
+    for (int r = 0; r < 6; r++) if (r != c) {
+      double f = A[r][c] / A[c][c];
+      for (int k = c; k < 7; k++) A[r][k] -= f * A[c][k];
+    }
+  }
+  for (int r = 0; r < 6; r++) A[r][6] /= A[r][r];
+  return true;
+}
+
+void calCompass() {
+  if (haveBno) {
+    msg("BNO08x kalibriert", "sich selbst: langsam", "in alle Richtungen", "drehen bis Gen. 3/3.", "Taste = fertig");
+    while (btnEvent() == 0) {
+      filterStep();
+      char l[24]; snprintf(l, sizeof(l), "Genauigkeit %d/3", bnoAcc);
+      msg("BNO08x Kompass-Kal.", "langsam in alle", "Richtungen drehen", l, "Taste = speichern");
+      delay(50);
+    }
+    sh2_saveDcdNow();
+    cal.feldRef = len(fMag); cal.flags |= 1; saveAll();
+    msg("Gespeichert"); delay(1000); return;
+  }
+  int n = 0; uint32_t t0 = millis(), last = 0; uint8_t oct = 0;
+  V3 mn = {1e9, 1e9, 1e9}, mx = {-1e9, -1e9, -1e9};
+  while (true) {
+    int e = btnEvent();
+    if (e == 2) { msg("Abgebrochen"); delay(1000); return; }
+    if (e == 1 && n >= 150) break;
+    if (n >= MAXS || millis() - t0 > 90000) break;
+    if (millis() - last < 30) { delay(2); continue; }
+    last = millis();
+    readSensors();
+    if (!newMag || !newAcc) continue;
+    newMag = newAcc = false;
+    V3 m = rawMag;
+    // nur aufnehmen, wenn sich die Richtung um > 4 Grad geaendert hat
+    if (n > 0 && dot(norm(m - (mn + mx) * 0.5f), norm(sMag[n - 1] - (mn + mx) * 0.5f)) > 0.9976f) continue;
+    sMag[n] = m; sAcc[n] = rawAcc; n++;
+    mn = v3(fminf(mn.x, m.x), fminf(mn.y, m.y), fminf(mn.z, m.z));
+    mx = v3(fmaxf(mx.x, m.x), fmaxf(mx.y, m.y), fmaxf(mx.z, m.z));
+    V3 c = norm(m - (mn + mx) * 0.5f);
+    oct |= 1 << ((c.x > 0) | ((c.y > 0) << 1) | ((c.z > 0) << 2));
+    char l3[24], l4[24]; int no = 0; for (int i = 0; i < 8; i++) no += (oct >> i) & 1;
+    snprintf(l3, sizeof(l3), "Punkte %d  Oktanten %d/8", n, no);
+    snprintf(l4, sizeof(l4), "%s", n >= 150 && no == 8 ? "Taste = fertig" : "weiterdrehen...");
+    msg("KOMPASS KAL.", "langsam in ALLE Richt.", "drehen (auch kopfueber)", l3, l4);
+  }
+  // Ellipsoid (achsparallel): A x^2 + B y^2 + C z^2 + D x + E y + F z = 1
+  double M[6][7]; memset(M, 0, sizeof(M));
+  for (int i = 0; i < n; i++) {
+    double r[6] = {sMag[i].x * sMag[i].x, sMag[i].y * sMag[i].y, sMag[i].z * sMag[i].z, sMag[i].x, sMag[i].y, sMag[i].z};
+    for (int a = 0; a < 6; a++) { for (int b = 0; b < 6; b++) M[a][b] += r[a] * r[b]; M[a][6] += r[a]; }
+  }
+  bool ok = solve6(M);
+  double A = M[0][6], B = M[1][6], C = M[2][6];
+  if (ok && A > 0 && B > 0 && C > 0) {
+    double cx = -M[3][6] / (2 * A), cy = -M[4][6] / (2 * B), cz = -M[5][6] / (2 * C);
+    double G = 1 + A * cx * cx + B * cy * cy + C * cz * cz;
+    double rx = sqrt(G / A), ry = sqrt(G / B), rz = sqrt(G / C), rm = (rx + ry + rz) / 3;
+    cal.magOff[0] = cx; cal.magOff[1] = cy; cal.magOff[2] = cz;
+    cal.magScl[0] = rm / rx; cal.magScl[1] = rm / ry; cal.magScl[2] = rm / rz;
+  } else {   // Notloesung Min/Max
+    for (int i = 0; i < 3; i++) {
+      float lo = comp(mn, i), hi = comp(mx, i), r = (comp(mx - mn, 0) + comp(mx - mn, 1) + comp(mx - mn, 2)) / 6;
+      cal.magOff[i] = (lo + hi) / 2; cal.magScl[i] = r / ((hi - lo) / 2);
+    }
+  }
+  // Achsen-Erkennung: richtige Zuordnung -> Winkel zwischen Schwerkraft und Magnetfeld bleibt konstant
+  float best = 1e9, second = 1e9; int8_t bestMap[9]; float bestMean = 0, rsum = 0;
+  int perm[6][3] = {{0,1,2},{0,2,1},{1,0,2},{1,2,0},{2,0,1},{2,1,0}};
+  for (int p = 0; p < 6; p++) for (int s = 0; s < 8; s++) {
+    int8_t m[9] = {0};
+    for (int r = 0; r < 3; r++) m[r * 3 + perm[p][r]] = (s >> r) & 1 ? -1 : 1;
+    int det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+    if (det != 1) continue;
+    double sum = 0, sq = 0; int k = 0;
+    for (int i = 0; i < n; i++) {
+      V3 a = (cal.flags & 2) ? accCal(sAcc[i]) : sAcc[i];
+      if (fabsf(len(a) - 1) > 0.08f) continue;
+      float d = dot(norm(a), norm(applyMap(m, magHS(sMag[i]))));
+      sum += d; sq += d * d; k++;
+    }
+    if (k < 50) continue;
+    float var = sq / k - (sum / k) * (sum / k);
+    if (var < best) { second = best; best = var; memcpy(bestMap, m, 9); bestMean = sum / k; }
+    else if (var < second) second = var;
+  }
+  for (int i = 0; i < n; i++) rsum += len(magHS(sMag[i]));
+  if (best < 1e8) memcpy(cal.map, bestMap, 9);
+  cal.feldRef = rsum / n;
+  cal.flags |= 1; saveAll();
+  char a[32], b[32], c[32];
+  snprintf(a, sizeof(a), "Feld %.1f uT", cal.feldRef);
+  snprintf(b, sizeof(b), "Inklination %.1f", -deg(asinf(fmaxf(-1, fminf(1, bestMean)))));
+  snprintf(c, sizeof(c), "Streuung %.1f %s", deg(sqrtf(fmaxf(best, 0))), best < 0.3f * second ? "eindeutig" : "UNSICHER");
+  msg("Kompass gespeichert", a, b, c, "Taste = weiter"); waitButton();
+}
+
+// 3) Lage: Gehaeuse-Normale im Sensor-System. Zwei Messungen, dazwischen 180 Grad gedreht.
+V3 avgUp(int ms) {
+  V3 s = {0, 0, 0}; int k = 0; uint32_t t0 = millis();
+  while (millis() - t0 < (uint32_t)ms) { readSensors(); if (newAcc) { s = s + norm(accCal(rawAcc)); k++; newAcc = false; } delay(10); }
+  return norm(s * (1.0f / (k ? k : 1)));
+}
+void calLage() {
+  msg("LAGE 180", "Deckel oben auf eine", "feste Flaeche legen,", "Umriss merken.", "Taste = messen");
+  if (waitButton() == 2) return;
+  msg("Messe...", "still halten"); delay(500); V3 u1 = avgUp(2000);
+  msg("LAGE 180", "Jetzt um 180 Grad", "drehen, gleiche Stelle", "(Umriss), Deckel oben.", "Taste = messen");
+  if (waitButton() == 2) return;
+  msg("Messe...", "still halten"); delay(500); V3 u2 = avgUp(2000);
+  V3 n = norm(u1 + u2);
+  cal.nc[0] = n.x; cal.nc[1] = n.y; cal.nc[2] = n.z; cal.flags |= 4; saveAll();
+  char a[32], b[32];
+  snprintf(a, sizeof(a), "Sensor schief %.2f", deg(acosf(fminf(1, fabsf(n.z)))));
+  snprintf(b, sizeof(b), "Flaeche schief %.2f", deg(acosf(fminf(1, dot(u1, n)))));
+  msg("Lage gespeichert", a, b, "", "Taste = weiter"); waitButton();
+}
+
+// ---------- Messung ----------
+struct Meas { bool ok; float az, alt; float feld, dip; };
+// Weltachsen im Sensor-System: oben = fUp, Ost = unten x Feld, Nord = Ost x unten
+Meas measure(bool plate) {
+  Meas r = {false, 0, 0, 0, 0};
+  V3 up = norm(fUp), down = up * -1.0f;
+  V3 east = cross(down, fMag);
+  if (len(east) < 1e-3f) return r;
+  east = norm(east);
+  V3 north = cross(east, down);
+  V3 nc = norm(v3(cal.nc[0], cal.nc[1], cal.nc[2]));
+  const Ort &o = ORTE[ortIdx];
+  if (plate) {   // Platte: Normale kippt um die Polhoehe vom Pol weg
+    float nn = dot(nc, north), ne = dot(nc, east), nu = dot(nc, up);
+    r.alt = deg(acosf(fmaxf(-1, fminf(1, nu))));
+    r.az = wrap360(deg(atan2f(ne, nn)) + 180.0f + o.decl);
+    r.ok = r.alt > 4.0f;
+  } else {       // Achse: Gehaeuse-X (Pfeil auf dem Deckel)
+    V3 x = norm(v3(1, 0, 0) - nc * nc.x);
+    r.alt = deg(asinf(fmaxf(-1, fminf(1, dot(x, up)))));
+    r.az = wrap360(deg(atan2f(dot(x, east), dot(x, north))) + o.decl);
+    r.ok = fabsf(r.alt) < 80.0f;
+  }
+  r.feld = len(fMag);
+  r.dip = deg(asinf(fmaxf(-1, fminf(1, dot(norm(fMag), down)))));
+  return r;
+}
+
+void drawDeg(int x, int y) { u8g2.drawCircle(x, y, 2); }
+// eine Zeile: Pfeil + grosse Abweichung + kleine Ist/Soll-Werte
+// klein (128x64): Zeile 24 px hoch, Ist/Soll rechts.  gross (128x128): Zeile 54 px, Ist/Soll als Textzeile oben.
+void drawArrow(int x, int y, int sz, float delta, bool horiz) {   // sz = Hoehe
+  int h = sz / 2, w = sz * 4 / 5;
+  if (horiz) {   // delta > 0: zu weit im Uhrzeigersinn -> nach links drehen
+    if (delta > 0) u8g2.drawTriangle(x, y + h, x + w, y, x + w, y + sz);
+    else           u8g2.drawTriangle(x + w, y + h, x, y, x, y + sz);
+  } else {       // delta > 0: zu hoch -> runter
+    if (delta > 0) u8g2.drawTriangle(x, y + 2, x + sz - 2, y + 2, x + h - 1, y + sz);
+    else           u8g2.drawTriangle(x, y + sz, x + sz - 2, y + sz, x + h - 1, y + 2);
+  }
+}
+void drawRow(int y, const char *lab, float delta, float ist, float soll, bool horiz, bool valid) {
+  char s[24];
+  float a = fabsf(delta);
+  if (BIG) {
+    u8g2.setFont(u8g2_font_6x10_tf);
+    if (valid) snprintf(s, sizeof(s), "%s %.1f  Ziel %.1f", lab, ist, soll);
+    else snprintf(s, sizeof(s), "%s --  Ziel %.1f", lab, soll);
+    u8g2.drawStr(0, y + 9, s);
+    u8g2.setFont(u8g2_font_logisoso32_tr);
+    if (!valid) { u8g2.drawStr(40, y + 48, "--"); return; }
+    if (a < TOL_OK) { u8g2.drawStr(0, y + 48, "OK"); return; }
+    drawArrow(0, y + 14, 34, delta, horiz);
+    snprintf(s, sizeof(s), a >= 100 ? "%.0f" : "%.1f", a);
+    int w = u8g2.drawStr(40, y + 48, s);
+    u8g2.drawCircle(40 + w + 5, y + 18, 3);
+    return;
+  }
+  u8g2.setFont(u8g2_font_5x8_tr);
+  u8g2.drawStr(96, y + 7, lab);
+  if (valid) { snprintf(s, sizeof(s), "%.1f", ist); u8g2.drawStr(96, y + 15, s); }
+  snprintf(s, sizeof(s), "%.1f", soll); u8g2.drawStr(96, y + 23, s);
+  u8g2.setFont(u8g2_font_logisoso20_tr);
+  if (!valid) { u8g2.drawStr(26, y + 22, "--"); return; }
+  if (a < TOL_OK) { u8g2.drawStr(0, y + 22, "OK"); return; }
+  drawArrow(0, y + 1, 20, delta, horiz);
+  snprintf(s, sizeof(s), a >= 100 ? "%.0f" : "%.1f", a);
+  int w = u8g2.drawStr(26, y + 22, s);
+  drawDeg(26 + w + 3, y + 3);
+}
+
+void drawMain() {
+  const Ort &o = ORTE[ortIdx];
+  bool plate = screen == SCR_PLATTE;
+  Meas m = measure(plate);
+  float azSoll = o.lat < 0 ? 180.0f : 0.0f, altSoll = fabsf(o.lat);
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_5x8_tr);
+  char h[32];
+  bool stoer = cal.feldRef > 1 && o.feld > 1 && (fabsf(m.feld / cal.feldRef - 1) > 0.08f || fabsf(m.dip - o.dip) > 5.0f);
+  int bp = battPct(battVolt());
+  if (stoer && (millis() / 500) % 2) snprintf(h, sizeof(h), "STOERFELD? Metall weg!");
+  else if (!(cal.flags & 1)) snprintf(h, sizeof(h), "%s  KOMPASS KAL.!", plate ? "PLATTE" : "ACHSE");
+  else if (bp >= 0) snprintf(h, sizeof(h), "%s %s %d%%", plate ? "PLATTE" : "ACHSE", o.name, bp);
+  else snprintf(h, sizeof(h), "%s %s USB", plate ? "PLATTE" : "ACHSE", o.name);
+  u8g2.drawStr(0, 7, h);
+  drawRow(BIG ? 14 : 10, "AZ", wrap180(m.az - azSoll), m.az, azSoll, true, m.ok);
+  drawRow(BIG ? 72 : 38, "HOEHE", m.alt - altSoll, m.alt, altSoll, false, true);
+  u8g2.sendBuffer();
+}
+
+// ZIEL: Pfeilspitze des Gehaeuses (Modus ACHSE) auf ein Objekt richten, z. B. Geraet parallel zum Objektiv halten
+void drawZiel() {
+  const Ort &o = ORTE[ortIdx];
+  const Ziel &z = ZIELE[zielIdx];
+  Meas m = measure(false);
+  float zaz, zalt;
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_5x8_tr);
+  char h[32]; snprintf(h, sizeof(h), "ZIEL %s", z.name);
+  u8g2.drawStr(0, 7, h);
+  if (!zielAzAlt(z, o, zaz, zalt)) {
+    u8g2.setFont(u8g2_font_6x10_tf);
+    u8g2.drawStr(0, 24, "Uhrzeit fehlt:");
+    u8g2.drawStr(0, 36, "Menue > Handy");
+    u8g2.drawStr(0, 48, "verbinden");
+  } else if (zalt < -2) {
+    u8g2.setFont(u8g2_font_6x10_tf);
+    char l[32]; snprintf(l, sizeof(l), "unter Horizont (%.0f)", zalt);
+    u8g2.drawStr(0, 30, l);
+    snprintf(l, sizeof(l), "Azimut %.0f", zaz); u8g2.drawStr(0, 44, l);
+  } else {
+    drawRow(BIG ? 14 : 10, "AZ", wrap180(m.az - zaz), m.az, zaz, true, m.ok);
+    drawRow(BIG ? 72 : 38, "HOEHE", m.alt - zalt, m.alt, zalt, false, true);
+  }
+  u8g2.sendBuffer();
+}
+
+// LIBELLE: Stativ / Nivellierbasis waagrecht stellen. Geraet flach (Deckel oben) auflegen.
+// Die Blase wandert wie bei einer echten Dosenlibelle zur hohen Seite; Zahlen = Neigung laengs (zur Pfeilspitze) und quer.
+void drawLibelle() {
+  V3 up = norm(fUp);
+  V3 nc = norm(v3(cal.nc[0], cal.nc[1], cal.nc[2]));
+  V3 xc = norm(v3(1, 0, 0) - nc * nc.x);
+  V3 yc = cross(nc, xc);
+  float tx = deg(asinf(fmaxf(-1, fminf(1, dot(xc, up)))));   // > 0: Pfeilspitze liegt hoeher
+  float ty = deg(asinf(fmaxf(-1, fminf(1, dot(yc, up)))));
+  float tot = deg(acosf(fmaxf(-1, fminf(1, dot(nc, up)))));
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_5x8_tr);
+  u8g2.drawStr(0, 7, "LIBELLE");
+  int cx = BIG ? 64 : 32, cy = BIG ? 64 : 36, R = BIG ? 44 : 26;
+  u8g2.drawCircle(cx, cy, R);
+  u8g2.drawCircle(cx, cy, R / 5);          // Zielkreis = 1 Grad
+  u8g2.drawHLine(cx - R, cy, 2 * R + 1); u8g2.drawVLine(cx, cy - R, 2 * R + 1);
+  // Skala: Rand = 5 Grad, Blase geht zur hohen Seite (= Gegenrichtung der Schwerkraft-Neigung)
+  float sx = tx / 5.0f, sy = ty / 5.0f, l = sqrtf(sx * sx + sy * sy);   // Display: x = Laengsrichtung, oben = +y
+  if (l > 1) { sx /= l; sy /= l; }
+  int bx = cx + (int)(sx * (R - 5)), by = cy - (int)(sy * (R - 5));
+  if (tot < 0.2f) u8g2.drawDisc(bx, by, BIG ? 7 : 4); else u8g2.drawCircle(bx, by, BIG ? 7 : 4);
+  char s[24];
+  if (BIG) {
+    u8g2.setFont(u8g2_font_6x10_tf);
+    snprintf(s, sizeof(s), "laengs %+.1f", tx); u8g2.drawStr(0, 124, s);
+    snprintf(s, sizeof(s), "quer %+.1f", ty);   u8g2.drawStr(76, 124, s);
+    u8g2.setFont(u8g2_font_logisoso16_tr);
+    if (tot < 0.2f) u8g2.drawStr(100, 26, "OK"); else { snprintf(s, sizeof(s), "%.1f", tot); u8g2.drawStr(90, 26, s); }
+  } else {
+    u8g2.setFont(u8g2_font_6x10_tf);
+    snprintf(s, sizeof(s), "L %+.1f", tx); u8g2.drawStr(66, 26, s);
+    snprintf(s, sizeof(s), "Q %+.1f", ty); u8g2.drawStr(66, 40, s);
+    u8g2.setFont(u8g2_font_logisoso16_tr);
+    if (tot < 0.2f) u8g2.drawStr(66, 62, "OK"); else { snprintf(s, sizeof(s), "%.1f", tot); u8g2.drawStr(66, 62, s); }
+  }
+  u8g2.sendBuffer();
+}
+
+void drawInfo() {
+  const Ort &o = ORTE[ortIdx];
+  Meas m = measure(true);
+  V3 u = norm(fUp);
+  char l[7][32];
+  snprintf(l[0], 32, "%s", sensorName());
+  snprintf(l[1], 32, "Feld %.1fuT ref %.1f", m.feld, cal.feldRef);
+  snprintf(l[2], 32, "Inkl %.1f soll %.1f", m.dip, o.dip);
+  snprintf(l[3], 32, "Neig X%.1f Y%.1f", deg(asinf(fmaxf(-1, fminf(1, u.x)))), deg(asinf(fmaxf(-1, fminf(1, u.y)))));
+  float v = battVolt();
+  snprintf(l[4], 32, "Akku %.2fV  Kal %c%c%c", v, cal.flags & 1 ? 'K' : '-', cal.flags & 2 ? 'S' : '-', cal.flags & 4 ? 'L' : '-');
+  if (haveBno) snprintf(l[5], 32, "BNO Genauigkeit %d/3", bnoAcc);
+  else snprintf(l[5], 32, "Achsen %d%d%d %d%d%d %d%d%d", cal.map[0], cal.map[1], cal.map[2], cal.map[3], cal.map[4], cal.map[5], cal.map[6], cal.map[7], cal.map[8]);
+  if (bmpTyp) snprintf(l[6], 32, "%.1fC %.1fhPa %+.1f/3h", bmpTemp, bmpDruck, druckTrend3h());
+  else snprintf(l[6], 32, "kein Barometer");
+  u8g2.clearBuffer(); u8g2.setFont(u8g2_font_5x8_tr);
+  for (int i = 0; i < (BIG ? 7 : 6); i++) u8g2.drawStr(0, 8 + i * 11, l[i]);
+  u8g2.sendBuffer();
+}
+
+// ---------- Uhrzeit / eigener Ort setzen (von Web-Seite oder Bluetooth-App) ----------
+bool setZeit(double ms) {
+  if (ms < 1.6e12) return false;
+  struct timeval tv; tv.tv_sec = (time_t)(ms / 1000); tv.tv_usec = (suseconds_t)(fmod(ms, 1000.0) * 1000);
+  settimeofday(&tv, nullptr); zeitOk = true; return true;
+}
+// Rueckgabe: Meldungstext (ASCII). ok = gespeichert
+String setEigenerOrt(float la, float lo, bool hatDecl, float decl, bool &ok) {
+  ok = false;
+  if (fabsf(la) > 90 || fabsf(lo) > 180 || (la == 0 && lo == 0)) return "Breite/Laenge ungueltig";
+  Ort e = ORTE[ORT_EIGEN];
+  e.lat = la; e.lon = lo;
+  bool modell = feldModell(la, lo, e);
+  if (hatDecl) e.decl = decl;
+  else if (!modell) return "Ausserhalb suedl. Afrika: Missweisung angeben";
+  if (!modell) { e.dip = la >= 0 ? 65 : -62; e.feld = 0; }   // unbekannt: Stoerfeld-Warnung aus
+  ORTE[ORT_EIGEN] = e; ortIdx = ORT_EIGEN; saveAll(); ok = true;
+  char b[96]; snprintf(b, sizeof(b), "Gespeichert: %.3f / %.3f, Missweisung %.1f, Polhoehe %.1f", e.lat, e.lon, e.decl, fabsf(e.lat));
+  return String(b);
+}
+
+// ---------- Handy verbinden: Uhrzeit, Standort, Firmware-Update ----------
+// Menue "Handy verbinden": eigenes WLAN, im Browser 192.168.4.1 oeffnen. Die Seite schickt sofort die Uhrzeit des Handys.
+// Standort: Knopf "vom Handy" (klappt nur, wenn der Browser es ohne HTTPS erlaubt) oder Breite/Laenge eintippen
+// (z. B. aus Google Maps: lange auf den Punkt druecken). Taste am Geraet = fertig.
+const char WEB_PAGE[] PROGMEM = R"HTML(<!doctype html><html><head><meta name=viewport content="width=device-width">
+<title>Ausrichthilfe</title><style>body{font-family:sans-serif;background:#100;color:#e44;padding:1em;max-width:30em}
+input,button{font-size:1.1em;margin:.3em 0;background:#200;color:#f66;border:1px solid #733;padding:.3em}
+h3{margin-top:1.5em}</style></head><body><h2>Ausrichthilfe</h2><p id=z>Uhrzeit wird gesendet...</p>
+<h3>Standort</h3><button onclick=geo()>Standort vom Handy</button><p id=g></p>
+Breite (S negativ): <input id=la size=9 inputmode=decimal><br>L&auml;nge (O positiv): <input id=lo size=9 inputmode=decimal><br>
+Missweisung (leer = automatisch im s&uuml;dl. Afrika): <input id=de size=6 inputmode=decimal><br>
+<button onclick=ort()>Als &quot;Eigener Ort&quot; speichern</button><p id=o></p>
+<h3>Firmware-Update</h3><form method=POST action=/update enctype=multipart/form-data><input type=file name=fw accept=.bin><br><button>Hochladen</button></form>
+<script>
+function q(u,el){fetch(u).then(r=>r.text()).then(t=>document.getElementById(el).innerHTML=t).catch(e=>document.getElementById(el).innerHTML='Fehler: '+e);}
+q('/zeit?t='+Date.now(),'z');
+function geo(){var g=document.getElementById('g');
+ if(!navigator.geolocation||!window.isSecureContext){g.innerHTML='Der Browser gibt den Standort hier nicht heraus (kein HTTPS). Bitte Zahlen eintippen, z.B. aus Google Maps.';return;}
+ navigator.geolocation.getCurrentPosition(p=>{la.value=p.coords.latitude.toFixed(3);lo.value=p.coords.longitude.toFixed(3);g.innerHTML='ok';},e=>g.innerHTML='nicht erlaubt: '+e.message,{enableHighAccuracy:true,timeout:15000});}
+function ort(){var u='/ort?lat='+encodeURIComponent(la.value.replace(',','.'))+'&lon='+encodeURIComponent(lo.value.replace(',','.'));
+ if(de.value)u+='&decl='+encodeURIComponent(de.value.replace(',','.'));q(u,'o');}
+</script></body></html>)HTML";
+
+void phoneMode() {
+  WebServer server(80);
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(OTA_SSID, OTA_PASS);
+  bool done = false, ok = false;
+  server.on("/", HTTP_GET, [&]() { server.send_P(200, "text/html", WEB_PAGE); });
+  server.on("/zeit", HTTP_GET, [&]() {
+    server.send(200, "text/plain", setZeit(atof(server.arg("t").c_str())) ? "Uhrzeit uebernommen." : "Uhrzeit ungueltig.");
+  });
+  server.on("/ort", HTTP_GET, [&]() {
+    if (server.arg("lat") == "" || server.arg("lon") == "") { server.send(200, "text/plain", "Breite/Laenge fehlt"); return; }
+    bool ok;
+    String r = setEigenerOrt(atof(server.arg("lat").c_str()), atof(server.arg("lon").c_str()),
+                             server.arg("decl") != "", atof(server.arg("decl").c_str()), ok);
+    server.send(200, "text/plain", r);
+  });
+  server.on("/update", HTTP_POST, [&]() {
+    ok = !Update.hasError();
+    server.send(200, "text/html", ok ? "<body style='background:#100;color:#e44;font-family:sans-serif'><h2>OK - startet neu</h2></body>"
+                                     : "<body style='background:#100;color:#e44;font-family:sans-serif'><h2>Fehler beim Update</h2></body>");
+    done = true;
+  }, [&]() {
+    HTTPUpload &up = server.upload();
+    if (up.status == UPLOAD_FILE_START) { msg("UPDATE", "empfange...", up.filename.c_str()); Update.begin(UPDATE_SIZE_UNKNOWN); }
+    else if (up.status == UPLOAD_FILE_WRITE) Update.write(up.buf, up.currentSize);
+    else if (up.status == UPLOAD_FILE_END) Update.end(true);
+    else if (up.status == UPLOAD_FILE_ABORTED) Update.abort();
+  });
+  server.begin();
+  char l2[32]; snprintf(l2, sizeof(l2), "WLAN: %s", OTA_SSID);
+  char l3[32]; snprintf(l3, sizeof(l3), "PW: %s", OTA_PASS);
+  uint32_t lastMsg = 0;
+  while (!done) {
+    server.handleClient();
+    if (btnEvent() != 0) break;
+    if (millis() - lastMsg > 500) {
+      lastMsg = millis();
+      char l5[32]; snprintf(l5, sizeof(l5), "%s %s", zeitOk ? "Zeit ok," : "Zeit fehlt,", ORTE[ortIdx].name);
+      msg("HANDY VERBINDEN", l2, l3, "http://192.168.4.1", l5);
+    }
+    delay(2);
+  }
+  if (done) {
+    for (uint32_t t = millis(); millis() - t < 1500;) { server.handleClient(); delay(5); }
+    msg(ok ? "Update OK" : "Update FEHLER", ok ? "Neustart..." : "Taste = weiter");
+    if (ok) { delay(1000); ESP.restart(); }
+    waitButton();
+  }
+  server.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_OFF);
+}
+
+// ---------- Himmelsrechnung fuer ZIEL ----------
+// Azimut (ab Nord ueber Ost) und Hoehe eines Objekts jetzt. Genauigkeit ca. 0,5 Grad (ohne Praezession/Refraktion).
+bool zielAzAlt(const Ziel &z, const Ort &o, float &az, float &alt) {
+  if (!zeitOk) return false;
+  struct timeval tv; gettimeofday(&tv, nullptr);
+  double jd = tv.tv_sec / 86400.0 + tv.tv_usec / 86400e6 + 2440587.5;
+  double gmst = fmod(280.46061837 + 360.98564736629 * (jd - 2451545.0), 360.0);
+  double ha = (gmst + o.lon - z.ra) * M_PI / 180.0;
+  double ph = o.lat * M_PI / 180.0, de = z.dec * M_PI / 180.0;
+  double sa = sin(ph) * sin(de) + cos(ph) * cos(de) * cos(ha);
+  alt = asin(sa) * 180.0 / M_PI;
+  az = wrap360(atan2(-sin(ha) * cos(de), cos(ph) * sin(de) - sin(ph) * cos(de) * cos(ha)) * 180.0 / M_PI);
+  return true;
+}
+
+// ---------- Bluetooth LE fuer die Handy-App ----------
+// Service 7a1c0001-..., Befehle (Text) auf 7a1c0002: "T,<ms seit 1970>"  "P,<breite>,<laenge>[,<missweisung>]"  "O,<ortnummer>"
+//   "Z,<RA Grad>,<Dek Grad>,<Name>" = Ziel fuer die Anzeige ZIEL (schaltet dorthin um)
+// Status (Notify, 1x pro Sekunde) auf 7a1c0003: "ort;breite;missweisung;zeitOk;az;hoehe;dAz;dHoehe;feld;akku%;antwort;akkuVolt;tempC;druckHPa;trendHPa3h" (nan = kein Wert)
+#define BLE_SVC "7a1c0001-8f3b-4c55-9e1a-6d2b5a7c0001"
+#define BLE_CMD "7a1c0002-8f3b-4c55-9e1a-6d2b5a7c0001"
+#define BLE_STA "7a1c0003-8f3b-4c55-9e1a-6d2b5a7c0001"
+BLECharacteristic *bleStatus = nullptr;
+volatile bool bleConnected = false;
+String blePending, bleAntwort;
+portMUX_TYPE bleMux = portMUX_INITIALIZER_UNLOCKED;
+
+class SrvCb : public BLEServerCallbacks {
+  void onConnect(BLEServer *s) override { bleConnected = true; }
+  void onDisconnect(BLEServer *s) override { bleConnected = false; s->startAdvertising(); }
+};
+class CmdCb : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    String v = String(c->getValue().c_str());
+    portENTER_CRITICAL(&bleMux); blePending = v; portEXIT_CRITICAL(&bleMux);
+  }
+};
+void bleInit() {
+  BLEDevice::init("Ausrichthilfe");
+  BLEServer *srv = BLEDevice::createServer();
+  srv->setCallbacks(new SrvCb());
+  BLEService *svc = srv->createService(BLE_SVC);
+  BLECharacteristic *cmd = svc->createCharacteristic(BLE_CMD, BLECharacteristic::PROPERTY_WRITE);
+  cmd->setCallbacks(new CmdCb());
+  bleStatus = svc->createCharacteristic(BLE_STA, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+  bleStatus->addDescriptor(new BLE2902());
+  svc->start();
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(BLE_SVC);
+  adv->setScanResponse(true);
+  BLEDevice::startAdvertising();
+}
+// im loop(): empfangene Befehle ausfuehren
+void bleHandle() {
+  String cmd;
+  portENTER_CRITICAL(&bleMux); cmd = blePending; blePending = ""; portEXIT_CRITICAL(&bleMux);
+  if (cmd.length() < 2) return;
+  char t = cmd[0];
+  String rest = cmd.substring(2);
+  if (t == 'T') bleAntwort = setZeit(atof(rest.c_str())) ? "Uhrzeit uebernommen" : "Uhrzeit ungueltig";
+  else if (t == 'P') {
+    float v[3] = {0, 0, 0}; int n = 0, start = 0;
+    for (int i = 0; i <= (int)rest.length() && n < 3; i++)
+      if (i == (int)rest.length() || rest[i] == ',') { v[n++] = atof(rest.substring(start, i).c_str()); start = i + 1; }
+    bool ok;
+    bleAntwort = n >= 2 ? setEigenerOrt(v[0], v[1], n == 3, v[2], ok) : String("Position fehlt");
+  } else if (t == 'Z') {   // Z,<ra>,<dec>,<name>
+    int c1 = rest.indexOf(','), c2 = rest.indexOf(',', c1 + 1);
+    if (c1 > 0 && c2 > c1) {
+      Ziel &z = ZIELE[ZIEL_APP];
+      z.ra = atof(rest.substring(0, c1).c_str()); z.dec = atof(rest.substring(c1 + 1, c2).c_str());
+      strlcpy(z.name, rest.substring(c2 + 1).c_str(), sizeof(z.name));
+      zielIdx = ZIEL_APP; screen = SCR_ZIEL; saveAll();
+      bleAntwort = String("Ziel: ") + z.name;
+    }
+  } else if (t == 'O') {
+    int i = atoi(rest.c_str());
+    if (i >= 0 && i < N_ORTE) { ortIdx = i; saveAll(); bleAntwort = String("Ort: ") + ORTE[ortIdx].name; }
+  }
+}
+void bleNotify() {
+  if (!bleConnected || !bleStatus) return;
+  const Ort &o = ORTE[ortIdx];
+  Meas m = measure(true);
+  float azSoll = o.lat < 0 ? 180.0f : 0.0f, altSoll = fabsf(o.lat);
+  float bv = battVolt();
+  int bp = battPct(bv);
+  char b[240];
+  snprintf(b, sizeof(b), "%s;%.3f;%.1f;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%s;%.2f;%.1f;%.1f;%.1f", o.name, o.lat, o.decl, zeitOk ? 1 : 0,
+           m.ok ? m.az : -1.0f, m.alt, m.ok ? wrap180(m.az - azSoll) : 0.0f, m.alt - altSoll, m.feld, bp, bleAntwort.c_str(), bv, bmpTemp, bmpDruck, druckTrend3h());
+  bleStatus->setValue((uint8_t *)b, strlen(b));
+  bleStatus->notify();
+}
+
+// ---------- Menue ----------
+void menu() {
+  int sel = 0; const int N = 9;
+  while (true) {
+    char items[N][24];
+    snprintf(items[0], 24, "Ort: %s", ORTE[ortIdx].name);
+    snprintf(items[1], 24, "Ziel: %s", ZIELE[zielIdx].name);
+    snprintf(items[2], 24, "Handy verbinden");
+    snprintf(items[3], 24, "Kompass kal.");
+    snprintf(items[4], 24, "6 Seiten (Neigung)");
+    snprintf(items[5], 24, "Lage 180 Grad");
+    snprintf(items[6], 24, "Helligkeit: %d", kontrast);
+    snprintf(items[7], 24, "Kal. loeschen");
+    snprintf(items[8], 24, "Zurueck");
+    u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
+    int rows = BIG ? 10 : 5;
+    int first = sel > rows - 1 ? sel - (rows - 1) : 0;
+    for (int i = first; i < first + rows && i < N; i++) {
+      int y = 10 + (i - first) * 12;
+      if (i == sel) u8g2.drawStr(0, y, ">");
+      u8g2.drawStr(8, y, items[i]);
+    }
+    u8g2.sendBuffer();
+    int e = waitButton();
+    if (e == 1) { sel = (sel + 1) % N; continue; }
+    switch (sel) {
+      case 0: ortIdx = (ortIdx + 1) % N_ORTE; saveAll(); break;
+      case 1: zielIdx = (zielIdx + 1) % N_ZIELE; saveAll(); break;
+      case 2: phoneMode(); return;
+      case 3: calCompass(); return;
+      case 4: calSixSides(); return;
+      case 5: calLage(); return;
+      case 6: kontrast = (kontrast + 1) % sizeof(KONTRAST); applyContrast(); saveAll(); break;
+      case 7: { calDefaults(); saveAll(); msg("Kalibrierung geloescht"); delay(1000); return; }
+      default: return;
+    }
+  }
+}
+
+// ---------- Setup / Loop ----------
+void setup() {
+  setCpuFrequencyMhz(80);
+  WiFi.mode(WIFI_OFF);
+  pinMode(PIN_LED, OUTPUT); digitalWrite(PIN_LED, HIGH);   // blaue LED aus
+  pinMode(PIN_BTN, INPUT_PULLUP);
+  analogSetPinAttenuation(PIN_VBAT, ADC_11db);
+  Serial.begin(115200);
+  u8g2.setBusClock(400000);
+  u8g2.begin();
+  Wire.setClock(400000);
+  prefs.begin("ausricht", false);
+  { Ort e; if (prefs.getBytes("eigen", &e, sizeof(e)) == sizeof(e)) ORTE[ORT_EIGEN] = e; }
+  ortIdx = prefs.getUChar("ort", 0) % N_ORTE;
+  { Ziel z; if (prefs.getBytes("appziel", &z, sizeof(z)) == sizeof(z)) ZIELE[ZIEL_APP] = z; }
+  zielIdx = prefs.getUChar("ziel", 0) % N_ZIELE;
+  kontrast = prefs.getUChar("kon", 1) % sizeof(KONTRAST);
+  applyContrast();
+  if (prefs.getBytes("cal", &cal, sizeof(cal)) != sizeof(cal) || cal.magic != CAL_MAGIC) calDefaults();
+  msg("Ausrichthilfe", "Sensoren suchen...");
+  initSensors();
+  bmpInit();
+  if (!sensorsOk()) {
+    char a[32]; snprintf(a, sizeof(a), "gefunden: %s", sensorName());
+    msg("SENSOR FEHLT", a, "Verkabelung pruefen", "(SDA=6 SCL=7)");
+    while (true) delay(1000);
+  }
+  bleInit();
+  for (int i = 0; i < 50; i++) { filterStep(); delay(20); }
+  if (!(cal.flags & 7)) { msg("Noch nicht kalibriert", "Taste lang = Menue", "1. 6 Seiten", "2. Kompass kal.", "3. Lage 180 Grad"); delay(3000); }
+}
+
+uint32_t lastDraw = 0, lastRead = 0, lastBle = 0;
+void loop() {
+  if (millis() - lastRead >= 20) { lastRead = millis(); filterStep(); }
+  int e = btnEvent();
+  if (e == 1) screen = (screen + 1) % SCR_N;   // LIBELLE, PLATTE, ACHSE, ZIEL, INFO
+  if (e == 2) { menu(); lastDraw = 0; }
+  bleHandle();
+  bmpSchritt();
+  if (millis() - lastBle >= 1000) { lastBle = millis(); bleNotify(); }
+  if (millis() - lastDraw >= 200) {
+    lastDraw = millis();
+    if (screen == SCR_LIBELLE) drawLibelle();
+    else if (screen == SCR_PLATTE || screen == SCR_ACHSE) drawMain();
+    else if (screen == SCR_ZIEL) drawZiel();
+    else drawInfo();
+    // Debug fuer den seriellen Monitor
+    Meas m = measure(true);
+    Serial.printf("az %.1f alt %.1f feld %.1f dip %.1f\n", m.az, m.alt, m.feld, m.dip);
+  }
+  delay(2);
+}

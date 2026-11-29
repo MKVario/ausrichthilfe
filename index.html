@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#120000">
+<title>Ausrichthilfe</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --bg:#0b0000; --card:#1a0303; --fg:#ff4a3d; --dim:#a8302a; --line:#4a0e0b; --hi:#ff8a7a; --btn:#2a0606; }
+  * { box-sizing:border-box; }
+  html, body { background:var(--bg); }
+  body { margin:0 auto; color:var(--fg); font:16px/1.4 system-ui, sans-serif; padding:0 16px 32px; max-width:34rem; }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); padding:10px 0 6px; }
+  .kopf { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .kopf h1 { font-size:1.15rem; margin:0; flex:1; }
+  .pill { font-size:.8rem; border:1px solid var(--line); border-radius:999px; padding:.15rem .55rem; color:var(--dim); white-space:nowrap; text-decoration:none; }
+  .pill.warn { color:#fff; background:#7a0d08; border-color:#b0201a; }
+  nav { display:flex; gap:6px; overflow-x:auto; padding:8px 0 2px; scrollbar-width:none; }
+  nav::-webkit-scrollbar { display:none; }
+  nav button { width:auto; flex:0 0 auto; margin:0; padding:.45rem .8rem; font-size:.9rem; border-radius:999px; }
+  nav button.on { background:#7a0d08; color:#ffd0c8; border-color:#b0201a; }
+  .ortzeile { display:flex; gap:8px; align-items:center; margin-top:6px; }
+  .ortzeile select { margin:0; padding:.4rem .6rem; font-size:.9rem; }
+  .ortzeile .small { flex:0 0 auto; }
+  h2 { font-size:1rem; margin:0 0 .5rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin:12px 0; }
+  button, select, input[type=text], input[type=number], input[type=date], textarea {
+    font:inherit; color:var(--fg); background:var(--btn); border:1px solid var(--dim); border-radius:10px; padding:.65rem .9rem; width:100%; margin:.3rem 0; }
+  input[type=range] { width:100%; accent-color:#b0201a; }
+  input[type=checkbox] { accent-color:#b0201a; width:1.15rem; height:1.15rem; vertical-align:middle; }
+  input[type=date] { color-scheme:dark; }
+  button:disabled { opacity:.4; }
+  button.on { background:#7a0d08; color:#ffd0c8; }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; min-width:0; }
+  .big { font-size:2.6rem; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .mid { font-size:1.5rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .lab { color:var(--dim); font-size:.85rem; }
+  .small { font-size:.85rem; color:var(--dim); }
+  .hi { color:var(--hi); }
+  .ziel { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:.55rem .2rem; border-top:1px solid var(--line); cursor:pointer; }
+  .ziel:active { background:var(--btn); }
+  .zn { font-weight:600; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:.35rem .25rem; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:600; }
+  td.num, th.num { text-align:right; width:1%; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr.gut td { color:var(--hi); font-weight:600; }
+  .tab { display:none; }
+  .tab.on { display:block; }
+  canvas { width:100%; display:block; }
+  .akku { display:flex; align-items:center; gap:10px; margin-top:8px; }
+  .akkubar { flex:1; height:12px; border:1px solid var(--dim); border-radius:4px; overflow:hidden; }
+  .akkubar > div { height:100%; background:var(--fg); width:0; }
+  .check { display:flex; gap:10px; align-items:flex-start; padding:.45rem .1rem; border-top:1px solid var(--line); }
+  .check input { margin-top:.15rem; flex:0 0 auto; }
+  .check.done span { color:var(--dim); text-decoration:line-through; }
+  .gruppe { margin:.8rem 0 .2rem; font-weight:600; }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin:.3rem 0 .2rem; }
+  .bar > div { height:100%; background:var(--fg); width:0; }
+  .eintrag { border-top:1px solid var(--line); padding:.5rem 0; }
+  .eintrag .row button { padding:.35rem .5rem; font-size:.85rem; }
+  label.f { display:block; font-size:.85rem; color:var(--dim); margin-top:.4rem; }
+  .sw { width:40px; height:40px; min-width:0; padding:0; border-radius:50%; flex:0 0 auto !important; }
+  .wrap { display:flex; flex-wrap:wrap; gap:6px; }
+  .wrap button { width:auto; flex:1 1 30%; margin:0; }
+  .wrap button.sw { width:40px; height:40px; flex:0 0 40px; padding:0; border:2px solid var(--line); }
+  a { color:var(--fg); }
+</style>
+</head>
+<body>
+<header>
+  <div class="kopf">
+    <h1>Ausrichthilfe</h1>
+    <span id="pAkku" class="pill" hidden></span>
+    <span id="pWetter" class="pill" hidden></span>
+    <span id="pFlat" class="pill" hidden>Flatpanel</span>
+    <a href="spickzettel.html" class="pill">Spickzettel</a>
+  </div>
+  <div class="ortzeile">
+    <span class="small">Standort</span>
+    <select id="standort"></select>
+  </div>
+  <div id="ortInfo" class="small"></div>
+  <nav id="nav">
+    <button data-t="ausrichten">Ausrichten</button>
+    <button data-t="polsucher">Polsucher</button>
+    <button data-t="nacht">Nacht</button>
+    <button data-t="belichtung">Belichtung</button>
+    <button data-t="liste">Checkliste</button>
+    <button data-t="log">Logbuch</button>
+    <button data-t="flat">Flatpanel</button>
+  </nav>
+</header>
+
+<!-- ============ AUSRICHTEN ============ -->
+<section id="t-ausrichten" class="tab">
+  <div class="card">
+    <button id="btnConn">Mit Ausrichthilfe verbinden</button>
+    <div id="conn" class="small">nicht verbunden</div>
+    <div class="akku" id="akkuBox" hidden>
+      <span class="lab">Akku</span>
+      <div class="akkubar"><div id="akkuBar"></div></div>
+      <span id="akkuTxt" class="hi">–</span>
+    </div>
+    <div id="akkuWarn" class="small hi"></div>
+    <div id="wetterBox" hidden style="margin-top:8px">
+      <div class="grid">
+        <div><div class="lab">Temperatur im Gerät</div><div id="wTemp" class="mid">–</div></div>
+        <div><div class="lab">Luftdruck</div><div id="wDruck" class="mid">–</div></div>
+      </div>
+      <div id="wTrend" class="small"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="lab">Wiege (Anzeige PLATTE)</div>
+    <div class="grid">
+      <div><div class="lab">Azimut</div><div id="dAz" class="big">–</div><div id="az" class="small"></div></div>
+      <div><div class="lab">Polhöhe</div><div id="dAlt" class="big">–</div><div id="alt" class="small"></div></div>
+    </div>
+    <div id="info" class="small"></div>
+  </div>
+
+  <div class="card">
+    <div class="lab">Gerät auf den Standort oben einstellen</div>
+    <button id="btnOrtSenden" disabled>Standort ans Gerät senden</button>
+    <div id="gps" class="small">warte auf GPS ...</div>
+  </div>
+
+  <div class="card">
+    <div class="lab">Ziel für die Anzeige ZIEL am Gerät (Nord- und Südhimmel)</div>
+    <label class="small"><input type="checkbox" id="nurSicht" checked> nur jetzt sichtbare (über 15°)</label>
+    <div id="ziele"></div>
+  </div>
+
+  <div class="card small">
+    Uhrzeit wird beim Verbinden automatisch übertragen (für die Anzeige ZIEL).
+    Funktioniert offline, nachdem die Seite einmal mit Internet geöffnet und zum Startbildschirm hinzugefügt wurde.
+    <div id="msg" class="hi"></div>
+  </div>
+</section>
+
+<!-- ============ POLSUCHER ============ -->
+<section id="t-polsucher" class="tab">
+  <div class="card">
+    <h2 id="polTitel">Polsucher-Uhr</h2>
+    <canvas id="polCanvas" width="600" height="600"></canvas>
+    <div id="polText" class="mid" style="text-align:center;margin-top:.4rem"></div>
+    <div id="polText2" class="small" style="text-align:center"></div>
+  </div>
+  <div class="card">
+    <label class="small"><input type="checkbox" id="polUmgedreht" checked> Bild im Polsucher steht auf dem Kopf</label>
+    <p class="small">So prüfst du das einmal bei Tag: Durch den Polsucher auf einen fernen Mast oder Baum schauen. Steht er auf dem Kopf, Häkchen setzen. Steht er richtig herum, Häkchen weg.</p>
+    <p class="small"><b>So geht's:</b> Wiege grob einnorden (Tab Ausrichten). Polsucher-Licht auf kleinste Stufe, die 12 im Strichkreuz nach oben drehen. Dann den Stern mit den beiden Stellschrauben der Wiege genau an die Stelle auf dem Kreis schieben, die hier gezeigt wird. Die Anzeige läuft mit der Uhrzeit mit.</p>
+    <p class="small" id="polHinweis"></p>
+  </div>
+</section>
+
+<!-- ============ NACHT ============ -->
+<section id="t-nacht" class="tab">
+  <div class="card">
+    <div class="row">
+      <div><label class="f">Nacht vom</label><input type="date" id="nDatum"></div>
+      <div><label class="f">Ziel mind. so hoch</label>
+        <select id="nMin"><option value="20">20°</option><option value="30" selected>30°</option><option value="40">40°</option></select></div>
+    </div>
+    <label class="f">Ziel</label><select id="nZiel"></select>
+  </div>
+  <div class="card">
+    <h2 id="nTitel">Diese Nacht</h2>
+    <canvas id="nCanvas" width="680" height="320"></canvas>
+    <div class="small" id="nLegende"></div>
+    <div id="nErgebnis"></div>
+  </div>
+  <div class="card">
+    <h2>Die nächsten 14 Nächte</h2>
+    <div id="nTabelle"></div>
+    <p class="small">„Mondfrei dunkel“ = Sonne mehr als 18° unter dem Horizont und Mond untergegangen. Hervorgehoben: mindestens 4 Stunden. Antippen zeigt die Nacht oben.</p>
+  </div>
+</section>
+
+<!-- ============ BELICHTUNG ============ -->
+<section id="t-belichtung" class="tab">
+  <div class="card">
+    <div class="row">
+      <div><label class="f">Objektiv</label>
+        <select id="bObj"><option value="0">16–50 mm</option><option value="1">50–250 mm</option></select></div>
+      <div><label class="f">Blende</label><select id="bBlende"></select></div>
+    </div>
+    <label class="f">Brennweite: <b id="bFtxt" class="hi"></b></label>
+    <input type="range" id="bF" min="16" max="50" step="1" value="50">
+    <label class="f">Ziel (wie weit vom Pol es steht, ändert die Strichlänge)</label>
+    <select id="bZiel"></select>
+    <label class="f">Wie genau ist eingenordet?</label>
+    <select id="bAusr">
+      <option value="60">Ausrichthilfe / Kompass, grob (ca. 1°)</option>
+      <option value="30" selected>Ausrichthilfe gut kalibriert (ca. 0,5°)</option>
+      <option value="5">mit Polsucher (ca. 5′)</option>
+    </select>
+  </div>
+  <div class="card">
+    <div class="lab">Mit Nomad: Startwert</div>
+    <div class="big" id="bStart">–</div>
+    <div class="small" id="bStartTxt"></div>
+    <table style="margin-top:.6rem">
+      <tr><td>Mit Nomad, höchstens probieren</td><td class="num hi" id="bMax"></td></tr>
+      <tr><td>Ohne Nomad (NPF-Regel, scharf)</td><td class="num" id="bNpf"></td></tr>
+      <tr><td>Ohne Nomad (500er-Regel, grob)</td><td class="num" id="b500"></td></tr>
+      <tr><td>ISO</td><td class="num" id="bIso"></td></tr>
+    </table>
+    <label class="f">Gesamtzeit für dieses Ziel</label>
+    <select id="bGesamt"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option></select>
+    <div class="small" id="bAnzahl"></div>
+    <button id="bLog">Ins Logbuch übernehmen</button>
+  </div>
+  <div class="card small">
+    Nikon Z50 II: APS-C, 4,2 µm Pixel. NPF-Regel = Sterne bleiben ohne Nachführung punktförmig.
+    Mit Nomad begrenzen zwei Dinge: wie genau eingenordet ist, und der Gleichlauf des Nomad (Erfahrungswert).
+    Immer ein Probebild machen und in die Ecken zoomen.
+  </div>
+</section>
+
+<!-- ============ CHECKLISTE ============ -->
+<section id="t-liste" class="tab">
+  <div class="card">
+    <div class="row" style="align-items:center"><h2 style="margin:0">Checkliste</h2><span id="lStand" class="small" style="text-align:right"></span></div>
+    <div class="bar"><div id="lBar"></div></div>
+    <div id="lListe"></div>
+    <button id="lReset">Neue Nacht: alle Haken entfernen</button>
+  </div>
+</section>
+
+<!-- ============ LOGBUCH ============ -->
+<section id="t-log" class="tab">
+  <div class="card">
+    <h2 id="gTitel">Neuer Eintrag</h2>
+    <div class="row">
+      <div><label class="f">Nacht vom</label><input type="date" id="gDatum"></div>
+      <div><label class="f">Ort</label><input type="text" id="gOrt"></div>
+    </div>
+    <label class="f">Ziel</label><input type="text" id="gZiel" list="gZielListe">
+    <datalist id="gZielListe"></datalist>
+    <div class="row">
+      <div><label class="f">Brennweite mm</label><input type="number" id="gF" inputmode="decimal"></div>
+      <div><label class="f">Blende f/</label><input type="number" id="gN" inputmode="decimal" step="0.1"></div>
+    </div>
+    <div class="row">
+      <div><label class="f">Belichtung s</label><input type="number" id="gT" inputmode="decimal"></div>
+      <div><label class="f">ISO</label><input type="number" id="gIso" inputmode="numeric"></div>
+    </div>
+    <div class="row">
+      <div><label class="f">Anzahl Bilder</label><input type="number" id="gAnz" inputmode="numeric"></div>
+      <div><label class="f">Temperatur °C</label><input type="number" id="gTemp" inputmode="decimal" step="0.1"></div>
+    </div>
+    <div class="row">
+      <div><label class="f">Aufgenommen</label>
+        <div style="padding:.6rem 0"><label class="small"><input type="checkbox" id="gDarks"> Darks</label>
+        &nbsp; <label class="small"><input type="checkbox" id="gFlats"> Flats</label></div></div>
+    </div>
+    <label class="f">Notiz (Wetter, Tau, Probleme ...)</label>
+    <textarea id="gNotiz" rows="2"></textarea>
+    <div class="row"><button id="gSpeichern">Speichern</button><button id="gNeu">Leeren</button></div>
+    <div id="gMsg" class="small hi"></div>
+  </div>
+  <div class="card">
+    <h2>Einträge</h2>
+    <div id="gListe"></div>
+    <div class="row"><button id="gCsv">Als Tabelle teilen</button><button id="gJson">Sicherung</button></div>
+    <button id="gImport">Sicherung einspielen</button>
+    <input type="file" id="gDatei" accept=".json,application/json" hidden>
+    <p class="small">Das Logbuch bleibt auf diesem Handy gespeichert, auch offline. Ab und zu „Sicherung“ drücken und die Datei z. B. in Google Drive ablegen. „Als Tabelle“ öffnet sich in Excel oder Google Tabellen.</p>
+  </div>
+</section>
+
+<!-- ============ FLATPANEL ============ -->
+<section id="t-flat" class="tab">
+  <div class="card">
+    <button id="fConn">Mit Flatpanel verbinden</button>
+    <div id="fStatus" class="small">nicht verbunden</div>
+  </div>
+  <div class="card">
+    <div class="wrap">
+      <button data-mode="0">Rot</button><button data-mode="1">Flat</button><button data-mode="2">Lightpainting</button>
+    </div>
+    <button id="fPwr">Aus / An</button>
+  </div>
+  <div class="card" id="fM0">
+    <label class="f">Helligkeit Rotlicht</label><input type="range" id="fRed" min="0" max="5" value="0">
+  </div>
+  <div class="card" id="fM1">
+    <label class="f">Flat-Stufe (0 = am hellsten)</label><input type="range" id="fFlat" min="0" max="7" value="3">
+    <p class="small">Flats: Panel vors Objektiv, Fokus und Zoom nicht verändern, Kamera auf A (Zeitautomatik), gleiche ISO und Blende wie die Sternbilder, 20 bis 30 Bilder. Der Histogramm-Berg soll in der Mitte stehen, sonst Stufe ändern.</p>
+  </div>
+  <div class="card" id="fM2">
+    <div class="lab">Farbe</div><div class="wrap" id="fFarben" style="margin:.3rem 0"></div>
+    <label class="f">Eigene Farbe</label><input type="color" id="fCol" value="#ff7800" style="width:100%;height:44px;background:none;border:0">
+    <div class="lab" style="margin-top:.5rem">Effekte</div><div class="wrap" id="fFx"></div>
+    <label class="f">Helligkeit (0 = am hellsten)</label><input type="range" id="fBri" min="0" max="3" value="1">
+    <label class="f">Tempo Effekte (%)</label><input type="range" id="fSpd" min="25" max="400" step="25" value="100">
+    <label class="f">Blinklänge (ms)</label><input type="range" id="fBlk" min="50" max="1000" step="50" value="250">
+  </div>
+  <div class="card small">
+    Braucht die neue Flatpanel-Firmware mit Bluetooth. Die WLAN-Seite (192.168.4.1) und der Taster gehen weiterhin.
+    Ausrichthilfe und Flatpanel können gleichzeitig verbunden sein.
+  </div>
+</section>
+
+<script src="astro.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

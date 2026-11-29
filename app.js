@@ -1,0 +1,616 @@
+// Ausrichthilfe-App: Bluetooth zur Ausrichthilfe und zum Flatpanel, Polsucher-Uhr, Nacht-Planer,
+// Belichtungsrechner, Checkliste, Logbuch. Alles offline, gespeichert nur auf dem Handy.
+'use strict';
+const $ = id => document.getElementById(id);
+const A = window.Astro;
+
+// ---------- Speicher (lokal auf dem Handy) ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('ah.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('ah.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+
+// ---------- Orte (gleiche Reihenfolge wie ORTE[] in der Firmware) ----------
+const ORTE = [
+  ['Punda Maria', -22.69, 31.02], ['Shingwedzi', -23.11, 31.43], ['Letaba', -23.85, 31.58], ['Olifants', -24.01, 31.74],
+  ['Satara', -24.39, 31.78], ['Skukuza', -24.99, 31.59], ['Lower Sabie', -25.12, 31.92], ['Pretoriuskop', -25.17, 31.27],
+  ['Berg-en-Dal', -25.43, 31.45], ['Wilderness', -33.99, 22.58], ['Zuhause (Test Nord)', 49.0, 8.4]
+];
+let fix = null;
+function standort() {
+  const v = $('standort').value;
+  if (v === 'gps') {
+    if (fix) return { name: 'GPS', lat: fix.latitude, lon: fix.longitude, gps: true };
+    return { name: 'Skukuza (noch kein GPS)', lat: ORTE[5][1], lon: ORTE[5][2], gps: false, ersatz: true };
+  }
+  const o = ORTE[+v];
+  return { name: o[0], lat: o[1], lon: o[2], idx: +v };
+}
+// Zeitzone: im suedlichen Afrika immer Suedafrika-Zeit (UTC+2), sonst die des Handys
+function tzMin(loc, t) {
+  if (loc.lat < -15 && loc.lon > 15 && loc.lon < 36) return 120;
+  return -new Date(t || Date.now()).getTimezoneOffset();
+}
+function tzName(loc) { return (loc.lat < -15 && loc.lon > 15 && loc.lon < 36) ? 'Uhrzeit Südafrika' : 'Uhrzeit Handy'; }
+function hhmm(t, loc) { return new Date(t + tzMin(loc, t) * 60000).toISOString().slice(11, 16); }
+function dauer(ms) { const m = Math.round(ms / 60000); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' h'; }
+const de = (x, n = 1) => x.toFixed(n).replace('.', ',');
+
+function standortListe() {
+  const s = $('standort');
+  s.innerHTML = '<option value="gps">GPS vom Handy</option>' + ORTE.map((o, i) => `<option value="${i}">${o[0]}</option>`).join('');
+  s.value = store.get('standort', 'gps');
+  if (![...s.options].some(o => o.value === s.value)) s.value = 'gps';
+}
+function zeigeStandort() {
+  const l = standort();
+  $('ortInfo').textContent = `${de(Math.abs(l.lat), 2)}° ${l.lat < 0 ? 'S' : 'N'}, ${de(Math.abs(l.lon), 2)}° ${l.lon < 0 ? 'W' : 'O'}` +
+    (l.ersatz ? ' · warte auf GPS, rechne solange mit Skukuza' : '') + ` · ${tzName(l)}`;
+}
+
+// ---------- Tabs ----------
+const TABS = ['ausrichten', 'polsucher', 'nacht', 'belichtung', 'liste', 'log', 'flat'];
+let tab = store.get('tab', 'ausrichten');
+function zeigeTab(t) {
+  if (!TABS.includes(t)) t = 'ausrichten';
+  tab = t; store.set('tab', t);
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 't-' + t));
+  aktualisiere();
+}
+function aktualisiere() {
+  zeigeStandort();
+  if (tab === 'ausrichten') zeigeZiele();
+  if (tab === 'polsucher') zeichnePolsucher();
+  if (tab === 'nacht') nachtPlaner();
+  if (tab === 'belichtung') belichtung();
+}
+
+// =====================================================================
+// 1) Ausrichthilfe per Bluetooth
+// =====================================================================
+const SVC = '7a1c0001-8f3b-4c55-9e1a-6d2b5a7c0001';
+const CMD = '7a1c0002-8f3b-4c55-9e1a-6d2b5a7c0001';
+const STA = '7a1c0003-8f3b-4c55-9e1a-6d2b5a7c0001';
+let cmdChar = null;
+
+async function send(txt) {
+  if (!cmdChar) return;
+  try { await cmdChar.writeValue(new TextEncoder().encode(txt)); } catch (e) { $('msg').textContent = 'Senden fehlgeschlagen: ' + e.message; }
+}
+function arrowAz(d) { return Math.abs(d) < 0.3 ? 'OK' : (d > 0 ? '◀ ' : '▶ ') + de(Math.abs(d)) + '°'; }
+function arrowAlt(d) { return Math.abs(d) < 0.3 ? 'OK' : (d > 0 ? '▼ ' : '▲ ') + de(Math.abs(d)) + '°'; }
+
+function onStatus(ev) {
+  const s = new TextDecoder().decode(ev.target.value).split(';');
+  // ort;breite;missweisung;zeitOk;az;hoehe;dAz;dHoehe;feld;akku;antwort[;volt;temp;druck;trend]
+  const [ort, lat, decl, zeit, az, alt, dAz, dAlt, feld, akku, antw, volt, temp, druck, trend] = s;
+  const azOk = parseFloat(az) >= 0;
+  $('dAz').textContent = azOk ? arrowAz(parseFloat(dAz)) : '–';
+  $('dAlt').textContent = arrowAlt(parseFloat(dAlt));
+  $('az').textContent = azOk ? `ist ${de(parseFloat(az))}°, Ziel ${parseFloat(lat) < 0 ? 180 : 0}°` : 'Platte zu flach';
+  $('alt').textContent = `ist ${de(parseFloat(alt))}°, Ziel ${de(Math.abs(parseFloat(lat)))}°`;
+  $('info').textContent = `Gerät: ${ort} (${de(parseFloat(lat), 2)}°, Missweisung ${decl}°) · Uhrzeit ${zeit === '1' ? 'ok' : 'fehlt'} · Feld ${feld} µT`;
+  zeigeAkku(parseInt(akku, 10), parseFloat(volt));
+  zeigeWetter(parseFloat(temp), parseFloat(druck), parseFloat(trend));
+  if (antw) $('msg').textContent = antw;
+}
+
+// 5) Akkustand
+function zeigeAkku(p, v) {
+  const pill = $('pAkku'), box = $('akkuBox');
+  if (isNaN(p)) { pill.hidden = true; box.hidden = true; return; }
+  pill.hidden = false; box.hidden = false;
+  const vt = isNaN(v) || v < 2.5 ? '' : ` (${de(v, 2)} V)`;
+  if (p < 0) {
+    pill.textContent = 'Gerät: USB'; pill.classList.remove('warn');
+    $('akkuBar').style.width = '100%'; $('akkuTxt').textContent = 'USB'; $('akkuWarn').textContent = '';
+    return;
+  }
+  pill.textContent = `Gerät ${p} %`; pill.classList.toggle('warn', p <= 15);
+  $('akkuBar').style.width = p + '%'; $('akkuTxt').textContent = p + ' %' + vt;
+  $('akkuWarn').textContent = p <= 15 ? 'Akku fast leer: bald per USB-C an die Powerbank.' : (p <= 30 ? 'Akku unter einem Drittel, reicht noch für etwa eine Ausrichtung.' : '');
+}
+
+// Barometer (BMP180 im GY-87): Temperatur im Gehaeuse, Luftdruck, Trend auf 3 Stunden
+let geraetTemp = NaN;
+function zeigeWetter(t, p, tr) {
+  const box = $('wetterBox'), pill = $('pWetter');
+  if (isNaN(p)) { box.hidden = true; pill.hidden = true; return; }
+  box.hidden = false; geraetTemp = t;
+  $('wTemp').textContent = isNaN(t) ? '–' : de(t) + ' °C';
+  $('wDruck').textContent = de(p, 0) + ' hPa';
+  let txt, warn = false;
+  if (isNaN(tr)) txt = 'Trend nach ca. 40 Minuten';
+  else if (tr <= -3) { txt = `fällt stark (${de(tr)} hPa in 3 h): Wetterumschwung, Wolken möglich`; warn = true; }
+  else if (tr <= -1.5) { txt = `fällt (${de(tr)} hPa in 3 h): Himmel im Auge behalten`; warn = true; }
+  else if (tr >= 1.5) txt = `steigt (+${de(tr)} hPa in 3 h): eher stabil`;
+  else txt = `gleichbleibend (${tr >= 0 ? '+' : ''}${de(tr)} hPa in 3 h)`;
+  $('wTrend').textContent = txt;
+  pill.hidden = !warn; pill.textContent = 'Druck fällt'; pill.classList.toggle('warn', warn);
+}
+
+$('btnConn').onclick = async () => {
+  if (!navigator.bluetooth) { $('conn').textContent = 'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nehmen.'; return; }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+    dev.addEventListener('gattserverdisconnected', () => { cmdChar = null; $('conn').textContent = 'getrennt'; $('pAkku').hidden = true; $('pWetter').hidden = true; updButtons(); });
+    $('conn').textContent = 'verbinde ...';
+    const srv = await dev.gatt.connect();
+    const svc = await srv.getPrimaryService(SVC);
+    cmdChar = await svc.getCharacteristic(CMD);
+    const sta = await svc.getCharacteristic(STA);
+    sta.addEventListener('characteristicvaluechanged', onStatus);
+    await sta.startNotifications();
+    $('conn').textContent = 'verbunden mit ' + (dev.name || 'Ausrichthilfe');
+    await send('T,' + Date.now());
+    updButtons();
+  } catch (e) { $('conn').textContent = 'Fehler: ' + e.message; }
+};
+
+$('btnOrtSenden').onclick = async () => {
+  const l = standort();
+  if (l.gps) await send(`P,${l.lat.toFixed(4)},${l.lon.toFixed(4)}`);
+  else if (l.idx !== undefined) await send('O,' + l.idx);
+  else { $('msg').textContent = 'Noch kein GPS. Warte kurz oder wähle oben einen festen Ort.'; return; }
+  await send('T,' + Date.now());
+};
+function updButtons() { $('btnOrtSenden').disabled = !cmdChar; }
+
+if ('geolocation' in navigator) {
+  navigator.geolocation.watchPosition(p => {
+    const erstes = !fix; fix = p.coords;
+    $('gps').textContent = `GPS: ${fix.latitude.toFixed(4)}°, ${fix.longitude.toFixed(4)}° (±${Math.round(fix.accuracy)} m)`;
+    if (erstes && $('standort').value === 'gps') aktualisiere(); else zeigeStandort();
+  }, e => { $('gps').textContent = 'GPS nicht verfügbar: ' + e.message; }, { enableHighAccuracy: true, maximumAge: 60000, timeout: 60000 });
+} else $('gps').textContent = 'kein GPS im Browser';
+
+// ---- Zielliste (ziele.json, offline aus dem Cache) ----
+let ZIELE = [];
+function himmel(az) { return ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(az / 45) % 8]; }
+function zeigeZiele() {
+  const box = $('ziele'); box.innerHTML = '';
+  const l = standort(), now = Date.now();
+  let liste = ZIELE.map(z => Object.assign({}, z, A.altAz(z.ra, z.dec, l.lat, l.lon, now)));
+  if ($('nurSicht').checked) liste = liste.filter(z => z.alt > 15);
+  liste.sort((a, b) => b.alt - a.alt);
+  if (!liste.length) box.innerHTML = '<div class="small">gerade nichts davon hoch genug</div>';
+  for (const z of liste) {
+    const d = document.createElement('div'); d.className = 'ziel';
+    d.innerHTML = `<div><div class="zn"></div><div class="small"></div></div>
+      <div class="small" style="text-align:right">${z.alt.toFixed(0)}° hoch<br>${himmel(z.az)} ${z.az.toFixed(0)}°</div>`;
+    d.querySelector('.zn').textContent = z.name;
+    d.querySelector('.small').textContent = `${z.typ} · ${z.hinweis}`;
+    d.onclick = async () => {
+      if (!cmdChar) { $('msg').textContent = 'Erst verbinden.'; return; }
+      const kurz = z.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[χ]/g, 'chi').slice(0, 17);
+      await send('T,' + Date.now());
+      await send(`Z,${z.ra},${z.dec},${kurz}`);
+    };
+    box.appendChild(d);
+  }
+}
+$('nurSicht').onchange = zeigeZiele;
+
+// =====================================================================
+// 2) Polsucher-Uhr
+// =====================================================================
+function zeichnePolsucher() {
+  const l = standort(), now = Date.now();
+  const p = A.polUhr(l.lat, l.lon, now);
+  const umg = $('polUmgedreht').checked;
+  const w = umg ? (p.uhr + 180) % 360 : p.uhr;            // Winkel im Polsucher, im Uhrzeigersinn ab 12
+  const cv = $('polCanvas'), c = cv.getContext('2d'), S = cv.width, M = S / 2;
+  c.clearRect(0, 0, S, S);
+  c.fillStyle = '#050000'; c.beginPath(); c.arc(M, M, M - 4, 0, 2 * Math.PI); c.fill();
+  c.strokeStyle = '#4a0e0b'; c.lineWidth = 2; c.stroke();
+  const r = M * 0.68;                                       // Kreis, auf dem der Polstern steht
+  c.strokeStyle = '#a8302a'; c.lineWidth = 2;
+  c.beginPath(); c.arc(M, M, r, 0, 2 * Math.PI); c.stroke();
+  c.beginPath(); c.moveTo(M - M * 0.9, M); c.lineTo(M + M * 0.9, M); c.moveTo(M, M - M * 0.9); c.lineTo(M, M + M * 0.9); c.stroke();
+  c.fillStyle = '#a8302a'; c.font = `${S * 0.06}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let h = 1; h <= 12; h++) {
+    const a = h * 30 * Math.PI / 180, rr = M * 0.82;
+    if (h % 3 === 0) c.fillText(String(h), M + rr * Math.sin(a), M - rr * Math.cos(a));
+    else { c.beginPath(); c.arc(M + rr * Math.sin(a), M - rr * Math.cos(a), S * 0.008, 0, 2 * Math.PI); c.fill(); }
+  }
+  const a = w * Math.PI / 180, x = M + r * Math.sin(a), y = M - r * Math.cos(a);
+  c.strokeStyle = '#ff4a3d'; c.lineWidth = 3; c.beginPath(); c.moveTo(M, M); c.lineTo(x, y); c.stroke();
+  c.fillStyle = '#ff8a7a'; c.beginPath(); c.arc(x, y, S * 0.03, 0, 2 * Math.PI); c.fill();
+  c.fillStyle = '#ff4a3d'; c.beginPath(); c.arc(M, M, S * 0.012, 0, 2 * Math.PI); c.fill();
+  // Uhrzeit-Text
+  const std = w / 30, h = Math.floor(std) || 12, min = Math.round((std - Math.floor(std)) * 60);
+  const hh = min === 60 ? (h % 12) + 1 : h, mm = min === 60 ? 0 : min;
+  $('polTitel').textContent = `Polsucher-Uhr: ${p.name}`;
+  $('polText').textContent = `${p.name} auf ${hh}:${String(mm).padStart(2, '0')} Uhr`;
+  $('polText2').textContent = `${de(w, 0)}° im Uhrzeigersinn ab 12 · ${de(p.abstand, 2)}° vom Pol · Bild ${umg ? 'umgedreht' : 'aufrecht'} · ${hhmm(now, l)} ${tzName(l)}`;
+  $('polHinweis').textContent = l.lat < 0
+    ? 'Sigma Octantis ist sehr schwach (5,4 mag). Im Polsucher siehst du ihn gut, mit bloßem Auge kaum. Er steht 1,16° vom Pol entfernt.'
+    : 'Polaris ist hell und leicht zu finden. Er steht 0,62° vom Pol entfernt.';
+}
+$('polUmgedreht').checked = store.get('polUmgedreht', true);
+$('polUmgedreht').onchange = () => { store.set('polUmgedreht', $('polUmgedreht').checked); zeichnePolsucher(); };
+
+// =====================================================================
+// 3) Nacht-Planer
+// =====================================================================
+function heuteNacht(loc) {
+  // Nacht = lokales Datum 12 Stunden vorher (um 2 Uhr frueh gilt noch die Nacht von gestern)
+  const t = Date.now() + tzMin(loc) * 60000 - 12 * 3600000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+function nachtStart(datum, loc) {   // lokaler Mittag des Datums als UTC-ms
+  const [y, m, d] = datum.split('-').map(Number);
+  const t = Date.UTC(y, m - 1, d, 12);
+  return t - tzMin(loc, t) * 60000;
+}
+function nachtDaten(datum, loc, ziel, schritt) {
+  const t0 = nachtStart(datum, loc);
+  return A.nacht(loc.lat, loc.lon, t0, t0 + 24 * 3600000, schritt, ziel);
+}
+const dunkelBed = p => p.sonne < -18 && p.mond < 0;
+function summe(ab) { return ab.reduce((s, a) => s + a[1] - a[0], 0); }
+
+function nachtPlaner() {
+  const loc = standort();
+  if (!$('nDatum').value) $('nDatum').value = heuteNacht(loc);
+  const datum = $('nDatum').value;
+  const zi = $('nZiel').value, ziel = zi === '' ? null : ZIELE[+zi];
+  const minAlt = +$('nMin').value;
+  const pts = nachtDaten(datum, loc, ziel, 2);
+  const k = (f, w) => A.kreuzungen(pts, f, w);
+  const auf = k(p => p.sonne, -0.833), astro = k(p => p.sonne, -18), mondK = k(p => p.mond, 0);
+  const unter = auf.find(e => !e.steigt), aufg = auf.find(e => e.steigt);
+  const aEnde = astro.find(e => !e.steigt), aBeginn = astro.find(e => e.steigt);
+  const mitte = pts[Math.floor(pts.length / 2)];
+  const mondPct = Math.round(mitte.illum * 100);
+  const dunkel = A.abschnitte(pts, dunkelBed);
+  const f = t => hhmm(t, loc);
+
+  const rows = [];
+  if (unter) rows.push(['Sonnenuntergang', f(unter.t)]);
+  if (aEnde) rows.push(['Richtig dunkel ab', f(aEnde.t)]);
+  if (aBeginn) rows.push(['Dunkel bis', f(aBeginn.t)]);
+  if (aufg) rows.push(['Sonnenaufgang', f(aufg.t)]);
+  if (!aEnde && pts.some(p => p.sonne < -18)) rows.push(['Ganze Nacht dunkel', '']);
+  if (!pts.some(p => p.sonne < -18)) rows.push(['Wird nicht ganz dunkel', '(Sonne nie 18° unter Horizont)']);
+  for (const e of mondK) rows.push([e.steigt ? 'Mondaufgang' : 'Monduntergang', f(e.t)]);
+  rows.push(['Mond', `${mondPct} % beleuchtet, ${mitte.waxing ? 'zunehmend' : 'abnehmend'}`]);
+  rows.push(['Mondfrei dunkel', dunkel.length ? dunkel.map(a => f(a[0]) + '–' + f(a[1])).join(', ') + ` (${dauer(summe(dunkel))})` : 'gar nicht']);
+
+  let zielHtml = '';
+  if (ziel) {
+    let best = pts[0]; for (const p of pts) if (p.sonne < -12 && (best.sonne >= -12 || p.ziel > best.ziel)) best = p;
+    const fenster = A.abschnitte(pts, p => dunkelBed(p) && p.ziel >= minAlt);
+    const mondHell = A.abschnitte(pts, p => p.sonne < -18 && p.mond >= 0 && p.ziel >= minAlt);
+    zielHtml = `<h2 style="margin-top:.8rem">${esc(ziel.name)}</h2><table>`;
+    zielHtml += `<tr><td>Am höchsten (nachts)</td><td class="num">${best.sonne < -12 ? f(best.t) + ', ' + best.ziel.toFixed(0) + '°' : '–'}</td></tr>`;
+    zielHtml += `<tr class="${fenster.length ? 'gut' : ''}"><td>Bestes Zeitfenster<br><span class="small">dunkel, kein Mond, über ${minAlt}°</span></td><td class="num">${fenster.length ? fenster.map(a => f(a[0]) + '–' + f(a[1])).join('<br>') + `<br>(${dauer(summe(fenster))})` : 'keins'}</td></tr>`;
+    if (mondHell.length && mondPct > 5) zielHtml += `<tr><td>Hoch genug, aber Mond am Himmel</td><td class="num">${mondHell.map(a => f(a[0]) + '–' + f(a[1])).join('<br>')}</td></tr>`;
+    zielHtml += '</table>';
+    if (!fenster.length) zielHtml += `<p class="small">Tipp: anderes Datum, anderes Ziel oder niedrigere Mindesthöhe probieren.</p>`;
+  }
+  $('nTitel').textContent = `Nacht vom ${datum.split('-').reverse().join('.')} · ${loc.name}`;
+  $('nErgebnis').innerHTML = '<table>' + rows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('') + '</table>' + zielHtml;
+  zeichneNacht(pts, loc, ziel, minAlt);
+  nachtTabelle(datum, loc);
+}
+
+function zeichneNacht(pts, loc, ziel, minAlt) {
+  const cv = $('nCanvas'), c = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const L = 52, Rr = 30, T = 12, B = 36, pw = W - L - Rr, ph = H - T - B;
+  // Ausschnitt: 18 bis 6 Uhr Ortszeit
+  const t0 = pts[0].t + 6 * 3600000, t1 = pts[0].t + 18 * 3600000;
+  const X = t => L + (t - t0) / (t1 - t0) * pw, Y = a => T + (1 - (a + 10) / 100) * ph;
+  c.clearRect(0, 0, W, H);
+  // Hintergrund nach Sonnenstand: je dunkler, desto schwaerzer
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i]; if (p.t < t0 || p.t > t1) continue;
+    const s = p.sonne, g = s > 0 ? 0.55 : s > -6 ? 0.4 : s > -12 ? 0.25 : s > -18 ? 0.12 : 0;
+    c.fillStyle = `rgba(120,20,15,${g})`;
+    c.fillRect(X(pts[i - 1].t), T, X(p.t) - X(pts[i - 1].t) + 1, ph);
+    if (dunkelBed(p)) { c.fillStyle = 'rgba(255,74,61,0.10)'; c.fillRect(X(pts[i - 1].t), T + ph - 6, X(p.t) - X(pts[i - 1].t) + 1, 6); }
+  }
+  // Raster
+  c.strokeStyle = '#4a0e0b'; c.lineWidth = 1; c.fillStyle = '#a8302a'; c.font = '22px system-ui';
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (const a of [0, 30, 60, 90]) { c.beginPath(); c.moveTo(L, Y(a)); c.lineTo(W - Rr, Y(a)); c.stroke(); c.fillText(a + '°', L - 4, Y(a)); }
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  for (let h = 0; h <= 12; h += 2) { const t = t0 + h * 3600000; c.beginPath(); c.moveTo(X(t), T); c.lineTo(X(t), T + ph); c.stroke(); c.fillText(hhmm(t, loc), X(t), T + ph + 6); }
+  if (ziel) { c.setLineDash([2, 4]); c.strokeStyle = '#a8302a'; c.beginPath(); c.moveTo(L, Y(minAlt)); c.lineTo(W - Rr, Y(minAlt)); c.stroke(); c.setLineDash([]); }
+  const kurve = (f, farbe, breite, strich) => {
+    c.strokeStyle = farbe; c.lineWidth = breite; c.setLineDash(strich || []); c.beginPath(); let an = false;
+    for (const p of pts) { if (p.t < t0 || p.t > t1) continue; const y = Y(Math.max(-10, f(p))); an ? c.lineTo(X(p.t), y) : c.moveTo(X(p.t), y); an = true; }
+    c.stroke(); c.setLineDash([]);
+  };
+  kurve(p => p.mondHoch, '#c06a60', 2, [8, 6]);
+  if (ziel) kurve(p => p.ziel, '#ff4a3d', 4);
+  $('nLegende').textContent = (ziel ? 'Durchgezogen: Höhe des Ziels · ' : '') + 'gestrichelt: Mond · dunkler Hintergrund = Nacht · Balken unten = mondfrei dunkel';
+}
+
+function nachtTabelle(datum, loc) {
+  const zeilen = [];
+  const [y, m, d] = datum.split('-').map(Number);
+  for (let i = 0; i < 14; i++) {
+    const dt = new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10);
+    const pts = nachtDaten(dt, loc, null, 6);
+    const dun = summe(A.abschnitte(pts, dunkelBed));
+    const mitte = pts[Math.floor(pts.length / 2)];
+    zeilen.push({ dt, dun, mond: Math.round(mitte.illum * 100) });
+  }
+  const tage = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  $('nTabelle').innerHTML = '<table><tr><th>Nacht</th><th class="num">mondfrei dunkel</th><th class="num">Mond</th></tr>' +
+    zeilen.map(z => {
+      const wd = tage[new Date(z.dt + 'T12:00:00Z').getUTCDay()];
+      return `<tr data-dt="${z.dt}" class="${z.dun >= 4 * 3600000 ? 'gut' : ''}" style="cursor:pointer"><td>${wd} ${z.dt.slice(8)}.${z.dt.slice(5, 7)}.</td><td class="num">${z.dun ? dauer(z.dun) : '–'}</td><td class="num">${z.mond} %</td></tr>`;
+    }).join('') + '</table>';
+  $('nTabelle').querySelectorAll('tr[data-dt]').forEach(tr => tr.onclick = () => { $('nDatum').value = tr.dataset.dt; nachtPlaner(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+}
+['nDatum', 'nZiel', 'nMin'].forEach(id => $(id).onchange = nachtPlaner);
+
+// =====================================================================
+// 4) Belichtungsrechner
+// =====================================================================
+const PITCH = 4.22;   // Z50 II: 23,5 mm / 5568 Pixel
+const OBJ = [
+  { min: 16, max: 50, blende: [[16, 3.5], [24, 4.2], [35, 5.3], [50, 6.3]] },
+  { min: 50, max: 250, blende: [[50, 4.5], [70, 4.8], [100, 5.3], [135, 5.6], [200, 6.3], [250, 6.3]] }
+];
+const BLENDEN = [3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8];
+const ZEITEN = [1, 1.3, 1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 40, 50, 60, 90, 120, 150, 180, 240, 300];
+const NOMAD_K = 6000;   // Erfahrungswert Gleichlauf: etwa 120 s bei 50 mm, 30 s bei 200 mm
+function abrunden(t) { let r = ZEITEN[0]; for (const z of ZEITEN) if (z <= t) r = z; return r; }
+function zeitTxt(t) { return t >= 60 ? (t % 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t / 60} min`) : de(t, t < 10 && t % 1 ? 1 : 0) + ' s'; }
+function offeneBlende(o, f) {
+  const b = OBJ[o].blende;
+  for (let i = 1; i < b.length; i++) if (f <= b[i][0]) { const [f0, n0] = b[i - 1], [f1, n1] = b[i]; return n0 + (n1 - n0) * (f - f0) / (f1 - f0); }
+  return b[b.length - 1][1];
+}
+function belichtungObjektiv(neu) {
+  const o = +$('bObj').value, ob = OBJ[o], s = $('bF');
+  s.min = ob.min; s.max = ob.max;
+  if (neu) s.value = o === 0 ? 50 : 200;
+  belichtung();
+}
+let belErgebnis = null;
+function belichtung() {
+  const o = +$('bObj').value, f = +$('bF').value;
+  const offen = Math.round(offeneBlende(o, f) * 10) / 10;
+  const alt = $('bBlende').value;
+  $('bBlende').innerHTML = BLENDEN.filter(n => n >= offen - 0.05).map(n => `<option value="${n}">f/${de(n)}</option>`).join('');
+  if (!BLENDEN.some(n => Math.abs(n - offen) < 0.05)) $('bBlende').insertAdjacentHTML('afterbegin', `<option value="${offen}">f/${de(offen)} (offen)</option>`);
+  if ([...$('bBlende').options].some(x => x.value === alt)) $('bBlende').value = alt; else $('bBlende').selectedIndex = 0;
+  const N = +$('bBlende').value;
+  const zi = $('bZiel').value, dec = zi === '' ? 0 : ZIELE[+zi].dec;
+  const fehler = +$('bAusr').value;
+  $('bFtxt').textContent = f + ' mm';
+  const npf = A.npf(N, f, PITCH, dec), r500 = 500 / (f * 1.5);
+  const tAusr = A.nachfuehrZeit(fehler, f, PITCH, 1.5);
+  const tMax = Math.min(tAusr, NOMAD_K / f, 300);
+  const max = abrunden(tMax), start = abrunden(tMax / 2);
+  const iso = start >= 60 ? 800 : start >= 20 ? 1600 : 3200;
+  $('bStart').textContent = zeitTxt(start);
+  const grund = tAusr < NOMAD_K / f ? 'Grenze hier: Genauigkeit beim Einnorden.' : 'Grenze hier: Gleichlauf des Nomad.';
+  $('bStartTxt').textContent = `bei f/${de(N)}, ISO ${iso}. ${grund} Sind die Sterne im Probebild rund, Richtung „höchstens“ verlängern.`;
+  if (o === 0 && f >= 45) $('bStartTxt').textContent += ' Tipp: Das 50–250 ist bei 50 mm mit f/4,5 lichtstärker als das 16–50 (f/6,3).';
+  $('bMax').textContent = zeitTxt(max);
+  $('bNpf').textContent = zeitTxt(Math.max(0.5, Math.floor(npf * 10) / 10)).replace(/^0,/, '0,');
+  $('b500').textContent = zeitTxt(Math.floor(r500 * 10) / 10);
+  $('bIso').textContent = `${iso} (ohne Nomad: 3200–6400)`;
+  const ges = +$('bGesamt').value * 60, anz = Math.ceil(ges / start);
+  $('bAnzahl').textContent = `= ${anz} Bilder à ${zeitTxt(start)} (Intervall-Timer), dazu 15–20 Darks und 20–30 Flats.`;
+  belErgebnis = { f, N, t: start, iso, anz, ziel: zi === '' ? '' : ZIELE[+zi].name };
+}
+$('bObj').onchange = () => belichtungObjektiv(true);
+['bF'].forEach(id => $(id).oninput = belichtung);
+['bBlende', 'bZiel', 'bAusr', 'bGesamt'].forEach(id => $(id).onchange = belichtung);
+$('bLog').onclick = () => {
+  if (!belErgebnis) return;
+  logFormLeeren();
+  const e = belErgebnis;
+  $('gZiel').value = e.ziel; $('gF').value = e.f; $('gN').value = e.N; $('gT').value = e.t; $('gIso').value = e.iso; $('gAnz').value = e.anz;
+  zeigeTab('log'); $('gMsg').textContent = 'Werte aus dem Belichtungsrechner übernommen. Anpassen und speichern.';
+};
+
+// =====================================================================
+// 5) Checkliste
+// =====================================================================
+const CHECK = [
+  ['Vor dem Losgehen', [
+    'Kamera-Akkus, Nomad, Ausrichthilfe und Powerbank voll', 'Ersatzakku in die Hosentasche', 'Speicherkarte leer und eingelegt',
+    'Heizband, Gegenlichtblende, Bahtinov-Maske', 'Stirnlampe auf Rotlicht', 'Polsucher, Inbusschlüssel, Kabel', 'Mückenschutz, feste Schuhe, warme Jacke']],
+  ['Aufbau', [
+    'Stativ auf festen Boden, ein Bein grob nach Süden', 'Nivellierbasis waagrecht (Anzeige LIBELLE „OK“)', 'Wiege drauf, Neigung grob auf den Breitengrad',
+    'Ausrichthilfe in die Wiege, Anzeige PLATTE: Azimut und Höhe „OK“', 'Nomad drauf, einschalten, auf S (Südhalbkugel)',
+    'Nur 200 mm: mit dem Polsucher feinjustieren (Tab Polsucher)', 'Kamera aufsetzen, Schrauben fest, Finger weg vom Stativ']],
+  ['Kamera', [
+    'Modus M, RAW, Bildstabilisator aus', 'Fokus manuell (MF), Weißabgleich ca. 4000 K', 'Selbstauslöser 2 s oder Intervall-Timer, Display dunkel',
+    'Fokus an hellem Stern (Lupe / Bahtinov), Ring mit Klebeband sichern', 'Heizband an', 'Probebild: in die Ecken zoomen, Sterne rund?']],
+  ['Am Ende', [
+    'Darks: Deckel drauf, gleiche Zeit und ISO, 15–20 Bilder', 'Flats mit dem Flatpanel, Fokus nicht verstellen', 'Logbuch-Eintrag gemacht',
+    'Nomad und Ausrichthilfe aus', 'Objektivdeckel erst drauf, wenn das Objektiv trocken ist']]
+];
+function checkliste() {
+  const st = store.get('check', {});
+  let n = 0, fertig = 0;
+  const box = $('lListe'); box.innerHTML = '';
+  CHECK.forEach(([gruppe, punkte], gi) => {
+    const g = document.createElement('div'); g.className = 'gruppe'; g.textContent = gruppe; box.appendChild(g);
+    punkte.forEach((txt, pi) => {
+      const id = gi + '.' + pi, an = !!st[id]; n++; if (an) fertig++;
+      const l = document.createElement('label'); l.className = 'check' + (an ? ' done' : '');
+      l.innerHTML = `<input type="checkbox" ${an ? 'checked' : ''}><span></span>`;
+      l.querySelector('span').textContent = txt;
+      l.querySelector('input').onchange = e => { const s = store.get('check', {}); s[id] = e.target.checked; store.set('check', s); checkliste(); };
+      box.appendChild(l);
+    });
+  });
+  $('lStand').textContent = `${fertig} von ${n}`;
+  $('lBar').style.width = (100 * fertig / n) + '%';
+}
+let resetBereit = false;
+$('lReset').onclick = () => {
+  if (!resetBereit) { resetBereit = true; $('lReset').textContent = 'Wirklich alle Haken entfernen? Nochmal tippen'; setTimeout(() => { resetBereit = false; $('lReset').textContent = 'Neue Nacht: alle Haken entfernen'; }, 4000); return; }
+  resetBereit = false; store.set('check', {}); $('lReset').textContent = 'Neue Nacht: alle Haken entfernen'; checkliste();
+};
+
+// =====================================================================
+// 6) Logbuch
+// =====================================================================
+let bearbeite = null;
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function logLaden() { return store.get('log', []); }
+function logFormLeeren() {
+  bearbeite = null; $('gTitel').textContent = 'Neuer Eintrag'; $('gMsg').textContent = '';
+  const l = standort();
+  $('gDatum').value = heuteNacht(l); $('gOrt').value = l.gps ? `${l.lat.toFixed(3)}, ${l.lon.toFixed(3)}` : l.name.replace(' (noch kein GPS)', '');
+  ['gZiel', 'gF', 'gN', 'gT', 'gIso', 'gAnz', 'gNotiz'].forEach(id => $(id).value = '');
+  $('gTemp').value = isNaN(geraetTemp) ? '' : geraetTemp.toFixed(1);
+  $('gDarks').checked = false; $('gFlats').checked = false;
+}
+$('gNeu').onclick = logFormLeeren;
+$('gSpeichern').onclick = () => {
+  const e = {
+    id: bearbeite || Date.now(), datum: $('gDatum').value, ort: $('gOrt').value.trim(), ziel: $('gZiel').value.trim(),
+    f: $('gF').value, n: $('gN').value, t: $('gT').value, iso: $('gIso').value, anz: $('gAnz').value,
+    darks: $('gDarks').checked, flats: $('gFlats').checked, notiz: $('gNotiz').value.trim(),
+    temp: $('gTemp').value || (isNaN(geraetTemp) ? '' : geraetTemp.toFixed(1))
+  };
+  if (!e.ziel && !e.notiz) { $('gMsg').textContent = 'Bitte mindestens ein Ziel oder eine Notiz eintragen.'; return; }
+  const log = logLaden().filter(x => x.id !== e.id); log.push(e);
+  log.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || b.id - a.id);
+  if (!store.set('log', log)) { $('gMsg').textContent = 'Speichern ging nicht (Speicher voll oder gesperrt).'; return; }
+  logFormLeeren(); $('gMsg').textContent = 'Gespeichert.'; logListe();
+};
+function logListe() {
+  const log = logLaden(), box = $('gListe');
+  if (!log.length) { box.innerHTML = '<div class="small">Noch keine Einträge.</div>'; return; }
+  box.innerHTML = '';
+  let tag = null;
+  for (const e of log) {
+    if (e.datum !== tag) { tag = e.datum; const h = document.createElement('div'); h.className = 'gruppe'; h.textContent = 'Nacht vom ' + (tag || '').split('-').reverse().join('.'); box.appendChild(h); }
+    const d = document.createElement('div'); d.className = 'eintrag';
+    const werte = [e.f && e.f + ' mm', e.n && 'f/' + String(e.n).replace('.', ','), e.t && e.t + ' s', e.iso && 'ISO ' + e.iso, e.anz && e.anz + ' Bilder', e.temp && String(e.temp).replace('.', ',') + ' °C', e.darks && 'Darks', e.flats && 'Flats'].filter(Boolean).join(' · ');
+    d.innerHTML = `<div class="zn">${esc(e.ziel || '(ohne Ziel)')} <span class="small">${esc(e.ort)}</span></div>
+      <div class="small">${esc(werte)}</div>${e.notiz ? `<div class="small">${esc(e.notiz)}</div>` : ''}
+      <div class="row"><button data-a="edit">Bearbeiten</button><button data-a="copy">Kopie</button><button data-a="del">Löschen</button></div>`;
+    d.querySelector('[data-a=edit]').onclick = () => logFuellen(e, true);
+    d.querySelector('[data-a=copy]').onclick = () => logFuellen(e, false);
+    const del = d.querySelector('[data-a=del]');
+    del.onclick = () => {
+      if (del.dataset.sicher) { store.set('log', logLaden().filter(x => x.id !== e.id)); logListe(); return; }
+      del.dataset.sicher = '1'; del.textContent = 'Sicher?'; setTimeout(() => { delete del.dataset.sicher; del.textContent = 'Löschen'; }, 4000);
+    };
+    box.appendChild(d);
+  }
+}
+function logFuellen(e, edit) {
+  bearbeite = edit ? e.id : null;
+  $('gTitel').textContent = edit ? 'Eintrag bearbeiten' : 'Neuer Eintrag (Kopie)';
+  $('gDatum').value = edit ? e.datum : heuteNacht(standort()); $('gOrt').value = e.ort; $('gZiel').value = e.ziel;
+  $('gF').value = e.f; $('gN').value = e.n; $('gT').value = e.t; $('gIso').value = e.iso; $('gAnz').value = e.anz;
+  $('gDarks').checked = !!e.darks; $('gFlats').checked = !!e.flats; $('gNotiz').value = edit ? e.notiz : '';
+  $('gTemp').value = edit ? (e.temp || '') : (isNaN(geraetTemp) ? '' : geraetTemp.toFixed(1));
+  $('gMsg').textContent = ''; window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+async function teileDatei(name, typ, inhalt) {
+  const blob = new Blob([inhalt], { type: typ });
+  try {
+    const file = new File([blob], name, { type: typ });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('gCsv').onclick = () => {
+  const log = logLaden(); if (!log.length) { $('gMsg').textContent = 'Noch keine Einträge.'; return; }
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const kopf = ['Nacht', 'Ort', 'Ziel', 'Brennweite mm', 'Blende', 'Belichtung s', 'ISO', 'Bilder', 'Temperatur °C', 'Darks', 'Flats', 'Notiz'];
+  const zeilen = log.map(e => [e.datum, e.ort, e.ziel, e.f, String(e.n).replace('.', ','), String(e.t).replace('.', ','), e.iso, e.anz, String(e.temp || '').replace('.', ','), e.darks ? 'ja' : '', e.flats ? 'ja' : '', e.notiz].map(q).join(';'));
+  teileDatei('Logbuch-Astro.csv', 'text/csv', '﻿' + [kopf.map(q).join(';')].concat(zeilen).join('\r\n'));
+};
+$('gJson').onclick = () => teileDatei(`Logbuch-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, 'application/json',
+  JSON.stringify({ app: 'ausrichthilfe', version: 1, log: logLaden(), check: store.get('check', {}) }, null, 1));
+$('gImport').onclick = () => $('gDatei').click();
+$('gDatei').onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!Array.isArray(j.log)) throw new Error('keine Logbuch-Sicherung');
+    const ids = new Set(logLaden().map(x => x.id));
+    const neu = logLaden().concat(j.log.filter(x => x && x.id && !ids.has(x.id)));
+    neu.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || b.id - a.id);
+    store.set('log', neu); logListe();
+    $('gMsg').textContent = `${neu.length - ids.size} Einträge dazugeladen.`;
+  } catch (e) { $('gMsg').textContent = 'Datei nicht lesbar: ' + e.message; }
+  ev.target.value = '';
+};
+
+// =====================================================================
+// 7) Flatpanel per Bluetooth
+// =====================================================================
+const F_SVC = '7a1c0101-8f3b-4c55-9e1a-6d2b5a7c0001';
+const F_CMD = '7a1c0102-8f3b-4c55-9e1a-6d2b5a7c0001';
+const F_STA = '7a1c0103-8f3b-4c55-9e1a-6d2b5a7c0001';
+const F_FARBEN = ['ffb478', 'ff0000', 'ff5000', 'ffff00', '00ff00', '00ffff', '0000ff', 'a000ff', 'ff00ff'];
+const F_FX = ['Regenbogen', 'Blinken weiß', 'Blinken bunt', 'Atmen', 'Stroboskop'];
+let fCmd = null, fState = null;
+async function fSend(txt) {
+  if (!fCmd) { $('fStatus').textContent = 'Erst verbinden.'; return; }
+  try { await fCmd.writeValue(new TextEncoder().encode(txt)); } catch (e) { $('fStatus').textContent = 'Senden fehlgeschlagen: ' + e.message; }
+}
+function fZeige(s) {
+  fState = s;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', s.on && +b.dataset.mode === s.mode));
+  for (let i = 0; i < 3; i++) $('fM' + i).style.display = (!fCmd || s.mode === i) ? '' : 'none';
+  $('fRed').value = s.red; $('fFlat').value = s.flat; $('fBri').value = s.bri; $('fSpd').value = s.spd; $('fBlk').value = s.blk;
+  document.querySelectorAll('#fFx button').forEach((b, i) => b.classList.toggle('on', s.prog === F_FARBEN.length + i));
+  $('fPwr').textContent = s.on ? 'Ausschalten' : 'Einschalten';
+  $('pFlat').hidden = false; $('pFlat').textContent = 'Flatpanel ' + (s.on ? ['Rot', 'Flat', 'Licht'][s.mode] : 'aus');
+}
+F_FARBEN.forEach((c, i) => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = '#' + c; b.setAttribute('aria-label', 'Farbe ' + (i + 1)); b.onclick = () => fSend('prog=' + i); $('fFarben').appendChild(b); });
+F_FX.forEach((f, i) => { const b = document.createElement('button'); b.textContent = f; b.onclick = () => fSend('prog=' + (F_FARBEN.length + i)); $('fFx').appendChild(b); });
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => fSend('mode=' + b.dataset.mode));
+$('fPwr').onclick = () => fSend('pwr=1');
+$('fCol').oninput = e => fSend('col=' + e.target.value.slice(1));
+[['fRed', 'red'], ['fFlat', 'flat'], ['fBri', 'bri'], ['fSpd', 'spd'], ['fBlk', 'blk']].forEach(([id, k]) => $(id).onchange = e => fSend(k + '=' + e.target.value));
+$('fConn').onclick = async () => {
+  if (!navigator.bluetooth) { $('fStatus').textContent = 'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nehmen.'; return; }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [F_SVC] }] });
+    dev.addEventListener('gattserverdisconnected', () => { fCmd = null; $('fStatus').textContent = 'getrennt'; $('pFlat').hidden = true; });
+    $('fStatus').textContent = 'verbinde ...';
+    const srv = await dev.gatt.connect();
+    const svc = await srv.getPrimaryService(F_SVC);
+    fCmd = await svc.getCharacteristic(F_CMD);
+    const sta = await svc.getCharacteristic(F_STA);
+    sta.addEventListener('characteristicvaluechanged', ev => { try { fZeige(JSON.parse(new TextDecoder().decode(ev.target.value))); } catch (e) {} });
+    await sta.startNotifications();
+    try { fZeige(JSON.parse(new TextDecoder().decode(await sta.readValue()))); } catch (e) {}
+    $('fStatus').textContent = 'verbunden mit ' + (dev.name || 'Flatpanel');
+  } catch (e) { $('fStatus').textContent = 'Fehler: ' + e.message; }
+};
+
+// =====================================================================
+// Start
+// =====================================================================
+standortListe();
+$('standort').onchange = () => { store.set('standort', $('standort').value); $('nDatum').value = ''; aktualisiere(); };
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => zeigeTab(b.dataset.t));
+checkliste(); logFormLeeren(); logListe(); updButtons();
+
+function zielAuswahl() {
+  const opts = ZIELE.map((z, i) => `<option value="${i}">${esc(z.name)}</option>`).join('');
+  const n = $('nZiel').value, b = $('bZiel').value;
+  $('nZiel').innerHTML = '<option value="">kein bestimmtes Ziel</option>' + opts;
+  $('bZiel').innerHTML = '<option value="">Himmelsäquator (ungünstigster Fall)</option>' + opts;
+  $('nZiel').value = n || (ZIELE.length ? '0' : ''); $('bZiel').value = b || (ZIELE.length ? '0' : '');
+  $('gZielListe').innerHTML = ZIELE.map(z => `<option value="${esc(z.name)}">`).join('');
+}
+fetch('ziele.json').then(r => r.json()).then(j => { ZIELE = j.ziele; zielAuswahl(); belichtungObjektiv(false); aktualisiere(); })
+  .catch(e => { $('ziele').textContent = 'Zielliste nicht ladbar: ' + e; zielAuswahl(); belichtungObjektiv(false); aktualisiere(); });
+zeigeTab(tab);
+setInterval(() => { if (tab === 'ausrichten') zeigeZiele(); if (tab === 'polsucher') zeichnePolsucher(); }, 10000);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
