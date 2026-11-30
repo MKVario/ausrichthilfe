@@ -178,10 +178,15 @@ function zeigeZiele() {
   if (!liste.length) box.innerHTML = '<div class="small">gerade nichts davon hoch genug</div>';
   for (const z of liste) {
     const d = document.createElement('div'); d.className = 'ziel';
-    d.innerHTML = `<div><div class="zn"></div><div class="small"></div></div>
-      <div class="small" style="text-align:right">${z.alt.toFixed(0)}° hoch<br>${himmel(z.az)} ${z.az.toFixed(0)}°</div>`;
+    d.innerHTML = `<div><div class="zn"></div><div class="small"></div><div class="small hi emp"></div></div>
+      <div class="small" style="text-align:right">${z.alt.toFixed(0)}° hoch<br>${himmel(z.az)} ${z.az.toFixed(0)}°<br><button class="zr" style="width:auto;padding:.2rem .5rem;font-size:.8rem;margin:.2rem 0 0">Rechner</button></div>`;
     d.querySelector('.zn').textContent = z.name;
     d.querySelector('.small').textContent = `${z.typ} · ${z.hinweis}`;
+    const e = empfehlung(z), zb = d.querySelector('.zr');
+    if (e) {
+      d.querySelector('.emp').textContent = empfehlungTxt(e);
+      zb.onclick = ev => { ev.stopPropagation(); zielInRechner(z, e); };
+    } else zb.remove();
     d.onclick = async () => {
       if (!cmdChar) { $('msg').textContent = 'Erst verbinden.'; return; }
       const kurz = z.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[χ]/g, 'chi').slice(0, 17);
@@ -192,6 +197,14 @@ function zeigeZiele() {
   }
 }
 $('nurSicht').onchange = zeigeZiele;
+function zielInRechner(z, e) {
+  $('bObj').value = e.o; belichtungObjektiv(true);
+  $('bF').value = e.f; blendeGewaehlt = false;
+  $('bZiel').value = ZIELE.indexOf(ZIELE.find(x => x.name === z.name));
+  $('bAusr').value = e.polsucher ? '5' : '30';
+  $('bGesamt').value = String(e.gesamt);
+  zeigeTab('belichtung');
+}
 
 // =====================================================================
 // 2) Polsucher-Uhr
@@ -442,6 +455,33 @@ function belichtungObjektiv(neu) {
   belichtung();
 }
 let belErgebnis = null, blendeGewaehlt = false;
+// Belichtung fuer Brennweite f, Blende N, Deklination dec, Einnord-Fehler (Bogenminuten), Kamera-Hoechstzeit
+// Z50 II: ohne 'Verlaengerte Belichtungszeiten (M)' hoechstens 30 s (danach nur Bulb/Time ohne Intervall-Timer)
+function rechne(f, N, dec, fehler, kamMax) {
+  const npf = A.npf(N, f, PITCH, dec), r500 = 500 / (f * 1.5);
+  const tAusr = A.nachfuehrZeit(fehler, f, PITCH, 1.5);
+  const tMax = Math.min(tAusr, NOMAD_K / f, 300);
+  const startFrei = abrunden(tMax / 2);
+  const max = Math.min(abrunden(tMax), kamMax), start = Math.min(startFrei, kamMax);
+  // ISO wie fuer die ungebremste Zeit, dann um die gekuerzte Zeit hochgerechnet (volle Stufen, hoechstens 3200, sonst rauscht es zu stark)
+  const isoFrei = startFrei >= 60 ? 800 : startFrei >= 20 ? 1600 : 3200;
+  const iso = [800, 1600, 3200].find(i => i >= isoFrei * startFrei / start * 0.85) || 3200;
+  return { npf, r500, tAusr, tMax, startFrei, max, start, iso };
+}
+// Empfehlung fuer ein Ziel aus ziele.json (Feld f = empfohlene Brennweite)
+function empfehlung(z) {
+  if (!z.f) return null;
+  const o = z.f < 50 ? 0 : 1;                       // 50 mm mit dem 50-250 (f/4,5 statt f/6,3)
+  const N = Math.round(offeneBlende(o, z.f) * 10) / 10;
+  const fehler = z.f > 85 ? 5 : 30;                 // ab 85 mm mit Polsucher feinjustieren
+  const kamMax = store.get('bLang', true) ? 900 : 30;
+  const r = rechne(z.f, N, z.dec, fehler, kamMax);
+  const gesamt = z.f > 50 ? 60 : 30;
+  return { o, f: z.f, N, t: r.start, iso: r.iso, anz: Math.ceil(gesamt * 60 / r.start), gesamt, polsucher: fehler === 5 };
+}
+function empfehlungTxt(e) {
+  return `${e.o ? '50–250' : '16–50'} bei ${e.f} mm · f/${de(e.N)} · ${zeitTxt(e.t)} · ISO ${e.iso} · ${e.anz} Bilder (${e.gesamt} min) · U1` + (e.polsucher ? ' · Polsucher' : '');
+}
 function belichtung() {
   const o = +$('bObj').value, f = +$('bF').value;
   const offen = Math.round(offeneBlende(o, f) * 10) / 10;
@@ -453,17 +493,8 @@ function belichtung() {
   const zi = $('bZiel').value, dec = zi === '' ? 0 : ZIELE[+zi].dec;
   const fehler = +$('bAusr').value;
   $('bFtxt').textContent = f + ' mm';
-  const npf = A.npf(N, f, PITCH, dec), r500 = 500 / (f * 1.5);
-  const tAusr = A.nachfuehrZeit(fehler, f, PITCH, 1.5);
-  const tMax = Math.min(tAusr, NOMAD_K / f, 300);
-  // Z50 II: ohne 'Verlaengerte Belichtungszeiten (M)' hoechstens 30 s (danach nur Bulb/Time ohne Intervall-Timer)
   const kamMax = $('bLang').checked ? 900 : 30;
-  const startFrei = abrunden(tMax / 2);
-  const max = Math.min(abrunden(tMax), kamMax), start = Math.min(startFrei, kamMax);
-  // ISO wie fuer die ungebremste Zeit, dann um die gekuerzte Zeit hochgerechnet (volle Stufen, hoechstens 3200, sonst rauscht es zu stark)
-  const isoFrei = startFrei >= 60 ? 800 : startFrei >= 20 ? 1600 : 3200;
-  const ISOS = [800, 1600, 3200];
-  const iso = ISOS.find(i => i >= isoFrei * startFrei / start * 0.85) || 3200;
+  const { npf, r500, tAusr, tMax, startFrei, max, start, iso } = rechne(f, N, dec, fehler, kamMax);
   $('bStart').textContent = zeitTxt(start);
   let grund = tAusr < NOMAD_K / f ? 'Grenze hier: Genauigkeit beim Einnorden.' : 'Grenze hier: Gleichlauf des Nomad.';
   if (startFrei > kamMax) grund = `Grenze hier: die Kamera (${kamMax} s). Der Nomad würde bis ${zeitTxt(abrunden(tMax))} schaffen, darum ISO etwas höher. Mit „Verlängerte Belichtungszeiten (M)“ geht mehr.`;

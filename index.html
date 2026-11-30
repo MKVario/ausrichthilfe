@@ -10,6 +10,7 @@
 <style>
   :root { --bg:#0b0000; --card:#1a0303; --fg:#ff4a3d; --dim:#a8302a; --line:#4a0e0b; --hi:#ff8a7a; --btn:#2a0606; }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   html, body { background:var(--bg); }
   body { margin:0 auto; color:var(--fg); font:16px/1.4 system-ui, sans-serif; padding:0 16px 32px; max-width:34rem; }
   header { position:sticky; top:0; z-index:5; background:var(--bg); padding:10px 0 6px; }
@@ -137,6 +138,7 @@
   <div class="card">
     <div class="lab">Ziel für die Anzeige ZIEL am Gerät (Nord- und Südhimmel)</div>
     <label class="small"><input type="checkbox" id="nurSicht" checked> nur jetzt sichtbare (über 15°)</label>
+    <div class="small">Unter jedem Ziel: empfohlenes Objektiv, Blende, Zeit, ISO, Bildanzahl und Kamera-Preset. Ziel antippen = ans Gerät senden.</div>
     <div id="ziele"></div>
   </div>
 
@@ -232,6 +234,13 @@
     Nikon Z50 II: APS-C, 4,2 µm Pixel. Über 30 s nur mit der Individualfunktion „Verlängerte Belichtungszeiten (M)“, sonst bietet sie Bulb/Time ohne Intervall-Timer. Ohne Häkchen rechnet die App mit höchstens 30 s. NPF-Regel = Sterne bleiben ohne Nachführung punktförmig.
     Mit Nomad begrenzen zwei Dinge: wie genau eingenordet ist, und der Gleichlauf des Nomad (Erfahrungswert).
     Immer ein Probebild machen und in die Ecken zoomen.
+  </div>
+  <div class="card small">
+    <b>Benutzereinstellungen der Kamera:</b><br>
+    <b>U1</b> = Himmel mit Nomad (M, RAW, MF, Bildstabilisator aus, Weißabgleich 4000 K, Intervall-Timer). Werte aus dem Rechner einstellen.<br>
+    <b>U2</b> = Vordergrund ohne Nomad (Stativ fest, längere Zeit, niedrigere ISO).<br>
+    <b>U3</b> = Darks und Flats (gleiche ISO wie U1; Darks: Deckel drauf, gleiche Zeit; Flats: Zeitautomatik mit dem Flatpanel).<br>
+    In der Zielliste (Ausrichten) steht bei jedem Ziel die empfohlene Einstellung. „Rechner“ übernimmt sie hierher.
   </div>
 </section>
 
