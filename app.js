@@ -436,9 +436,11 @@ function nachtTabelle(datum, loc) {
 const PITCH = 4.22;   // Z50 II: 23,5 mm / 5568 Pixel
 const OBJ = [
   { min: 16, max: 50, blende: [[16, 3.5], [24, 4.2], [35, 5.3], [50, 6.3]] },
-  { min: 50, max: 250, blende: [[50, 4.5], [70, 4.8], [100, 5.3], [135, 5.6], [200, 6.3], [250, 6.3]] }
+  { min: 50, max: 250, blende: [[50, 4.5], [70, 4.8], [100, 5.3], [135, 5.6], [200, 6.3], [250, 6.3]] },
+  { min: 9, max: 9, blende: [[9, 2.8]], name: 'Viltrox 9 mm' }   // Festbrennweite, Weitwinkel fuer Milchstrasse + Landschaft
 ];
-const BLENDEN = [3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8];
+const OBJ_NAME = ['16–50', '50–250', 'Viltrox 9 mm'];
+const BLENDEN = [2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8];
 const ZEITEN = [1, 1.3, 1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 40, 50, 60, 90, 120, 150, 180, 240, 300];
 const NOMAD_K = 6000;   // Erfahrungswert Gleichlauf: etwa 120 s bei 50 mm, 30 s bei 200 mm
 function abrunden(t) { let r = ZEITEN[0]; for (const z of ZEITEN) if (z <= t) r = z; return r; }
@@ -451,7 +453,8 @@ function offeneBlende(o, f) {
 function belichtungObjektiv(neu) {
   const o = +$('bObj').value, ob = OBJ[o], s = $('bF');
   s.min = ob.min; s.max = ob.max;
-  if (neu) { s.value = o === 0 ? 50 : 200; blendeGewaehlt = false; }
+  if (neu) { s.value = o === 0 ? 50 : o === 1 ? 200 : 9; blendeGewaehlt = false; }
+  s.disabled = ob.min === ob.max;
   belichtung();
 }
 let belErgebnis = null, blendeGewaehlt = false;
@@ -464,14 +467,17 @@ function rechne(f, N, dec, fehler, kamMax) {
   const startFrei = abrunden(tMax / 2);
   const max = Math.min(abrunden(tMax), kamMax), start = Math.min(startFrei, kamMax);
   // ISO wie fuer die ungebremste Zeit, dann um die gekuerzte Zeit hochgerechnet (volle Stufen, hoechstens 3200, sonst rauscht es zu stark)
-  const isoFrei = startFrei >= 60 ? 800 : startFrei >= 20 ? 1600 : 3200;
-  const iso = [800, 1600, 3200].find(i => i >= isoFrei * startFrei / start * 0.85) || 3200;
-  return { npf, r500, tAusr, tMax, startFrei, max, start, iso };
+  // lichtstarke Objektive (unter f/4,5) brauchen weniger ISO, z. B. 9 mm f/2,8 -> ISO 400
+  const isoFrei = (startFrei >= 60 ? 800 : startFrei >= 20 ? 1600 : 3200) * Math.min(1, (N / 4.5) ** 2);
+  const iso = [400, 800, 1600, 3200].find(i => i >= isoFrei * startFrei / start * 0.85) || 3200;
+  // Vordergrund ohne Nomad (U2): zwischen NPF (ganz scharf) und 500er-Regel, hoechstens 30 s
+  const u2 = Math.min(30, abrunden((npf + r500) / 2));
+  return { npf, r500, tAusr, tMax, startFrei, max, start, iso, u2 };
 }
 // Empfehlung fuer ein Ziel aus ziele.json (Feld f = empfohlene Brennweite)
 function empfehlung(z) {
   if (!z.f) return null;
-  const o = z.f < 50 ? 0 : 1;                       // 50 mm mit dem 50-250 (f/4,5 statt f/6,3)
+  const o = z.f < 16 ? 2 : z.f < 50 ? 0 : 1;        // 9 mm = Viltrox; 50 mm mit dem 50-250 (f/4,5 statt f/6,3)
   const N = Math.round(offeneBlende(o, z.f) * 10) / 10;
   const fehler = z.f > 85 ? 5 : 30;                 // ab 85 mm mit Polsucher feinjustieren
   const kamMax = store.get('bLang', true) ? 900 : 30;
@@ -480,7 +486,7 @@ function empfehlung(z) {
   return { o, f: z.f, N, t: r.start, iso: r.iso, anz: Math.ceil(gesamt * 60 / r.start), gesamt, polsucher: fehler === 5 };
 }
 function empfehlungTxt(e) {
-  return `${e.o ? '50–250' : '16–50'} bei ${e.f} mm · f/${de(e.N)} · ${zeitTxt(e.t)} · ISO ${e.iso} · ${e.anz} Bilder (${e.gesamt} min) · U1` + (e.polsucher ? ' · Polsucher' : '');
+  return `${e.o === 2 ? 'Viltrox 9 mm' : OBJ_NAME[e.o] + ' bei ' + e.f + ' mm'} · f/${de(e.N)} · ${zeitTxt(e.t)} · ISO ${e.iso} · ${e.anz} Bilder (${e.gesamt} min) · U1` + (e.polsucher ? ' · Polsucher' : '');
 }
 function belichtung() {
   const o = +$('bObj').value, f = +$('bF').value;
@@ -494,9 +500,9 @@ function belichtung() {
   const fehler = +$('bAusr').value;
   $('bFtxt').textContent = f + ' mm';
   const kamMax = $('bLang').checked ? 900 : 30;
-  const { npf, r500, tAusr, tMax, startFrei, max, start, iso } = rechne(f, N, dec, fehler, kamMax);
+  const { npf, r500, tAusr, tMax, startFrei, max, start, iso, u2 } = rechne(f, N, dec, fehler, kamMax);
   $('bStart').textContent = zeitTxt(start);
-  let grund = tAusr < NOMAD_K / f ? 'Grenze hier: Genauigkeit beim Einnorden.' : 'Grenze hier: Gleichlauf des Nomad.';
+  let grund = tMax >= 300 ? 'Mehr als 5 min pro Bild bringt kaum etwas (Flugzeuge, Wind, Tau).' : tAusr < NOMAD_K / f ? 'Grenze hier: Genauigkeit beim Einnorden.' : 'Grenze hier: Gleichlauf des Nomad.';
   if (startFrei > kamMax) grund = `Grenze hier: die Kamera (${kamMax} s). Der Nomad würde bis ${zeitTxt(abrunden(tMax))} schaffen, darum ISO etwas höher. Mit „Verlängerte Belichtungszeiten (M)“ geht mehr.`;
   $('bStartTxt').textContent = `bei f/${de(N)}, ISO ${iso}. ${grund} ${start < max ? 'Sind die Sterne im Probebild rund, Richtung „höchstens“ verlängern.' : ''}`;
   if (o === 0 && f >= 45) $('bStartTxt').textContent += ' Tipp: Das 50–250 ist bei 50 mm mit f/4,5 lichtstärker als das 16–50 (f/6,3).';
@@ -504,6 +510,7 @@ function belichtung() {
   $('bNpf').textContent = zeitTxt(Math.max(0.5, Math.floor(npf * 10) / 10)).replace(/^0,/, '0,');
   $('b500').textContent = zeitTxt(Math.floor(r500 * 10) / 10);
   $('bIso').textContent = `${iso} (ohne Nomad: 3200–6400)`;
+  $('bU2').textContent = `${zeitTxt(u2)}, ISO 3200`;
   const ges = +$('bGesamt').value * 60, anz = Math.ceil(ges / start);
   $('bAnzahl').textContent = `= ${anz} Bilder à ${zeitTxt(start)} (Intervall-Timer), dazu 15–20 Darks und 20–30 Flats.`;
   belErgebnis = { f, N, t: start, iso, anz, ziel: zi === '' ? '' : ZIELE[+zi].name };

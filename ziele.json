@@ -18,6 +18,22 @@
    "f": 50
   },
   {
+   "name": "Beide Magellanschen Wolken",
+   "ra": 47.0,
+   "dec": -71.3,
+   "typ": "Galaxien",
+   "hinweis": "16–24 mm, oder 9 mm mit Landschaft",
+   "f": 16
+  },
+  {
+   "name": "Südliche Milchstraße (Carina bis Kreuz)",
+   "ra": 175.0,
+   "dec": -61.0,
+   "typ": "Milchstraße",
+   "hinweis": "9 mm, mit Landschaft",
+   "f": 9
+  },
+  {
    "name": "Tarantelnebel",
    "ra": 84.68,
    "dec": -69.1,
@@ -62,7 +78,7 @@
    "ra": 216.0,
    "dec": -60.6,
    "typ": "Sterne",
-   "hinweis": "Weitwinkel",
+   "hinweis": "Weitwinkel, 9–24 mm",
    "f": 24
   },
   {
@@ -110,8 +126,8 @@
    "ra": 266.42,
    "dec": -29.01,
    "typ": "Milchstraße",
-   "hinweis": "16–50 mm",
-   "f": 16
+   "hinweis": "9–16 mm, mit Landschaft",
+   "f": 9
   },
   {
    "name": "Orionnebel M42",
