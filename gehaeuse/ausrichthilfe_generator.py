@@ -159,17 +159,22 @@ def dummies():   # nur fuer die Zusammenbau-Ansicht
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     os.makedirs(out, exist_ok=True)
-    parts = {"1_Gehaeuse_PETG": base(), "2_Deckel_PETG": lid(), "2b_Deckel_Rotfilter_rot-transparent": filter_body()}
+    geh, deckel, filt = base(), lid(), filter_body()
+    parts = {"1_Gehaeuse_PETG": geh, "2_Deckel_PETG": deckel, "2_Rotfilter_rot-transparent": filt}
     for n, p in parts.items():
-        cq.exporters.export(p, os.path.join(out, n + ".step"))
-        cq.exporters.export(p, os.path.join(out, n + ".stl"), tolerance=0.02, angularTolerance=0.1)
         print(n, "Volumen %.2f cm3" % (p.val().Volume() / 1000))
-    asm = cq.Assembly()
-    cols = {"1_Gehaeuse_PETG": "gray", "2_Deckel_PETG": "orange", "2b_Deckel_Rotfilter_rot-transparent": "red"}
+    # Nur STEP-Dateien. Deckel und Rotfilter zusammen in EINER Datei (zwei Koerper, fuer den Zweifarbdruck)
+    cq.exporters.export(geh, os.path.join(out, "1_Gehaeuse_PETG.step"))
+    dk = cq.Assembly(name="2_Deckel_mit_Rotfilter")
+    dk.add(deckel, name="Deckel_PETG", color=cq.Color("orange"))
+    dk.add(filt, name="Rotfilter_rot-transparent", color=cq.Color("red"))
+    dk.export(os.path.join(out, "2_Deckel_mit_Rotfilter.step"))
+    asm = cq.Assembly(name="0_Zusammenbau")
+    cols = {"1_Gehaeuse_PETG": "gray", "2_Deckel_PETG": "orange", "2_Rotfilter_rot-transparent": "red"}
     for n, p in parts.items(): asm.add(p, name=n, color=cq.Color(cols[n]))
     dm = dummies()
     for n, p in dm.items(): asm.add(p, name=n, color=cq.Color("green"))
-    asm.save(os.path.join(out, "0_Zusammenbau.step"))
+    asm.export(os.path.join(out, "0_Zusammenbau.step"))
     if "--pruefen" in sys.argv:   # Kollisionspruefung (nur Info)
         teile = dict(parts); teile.update(dm)
         namen = list(teile)

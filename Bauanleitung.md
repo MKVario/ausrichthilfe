@@ -49,25 +49,26 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 
 ## Druck (PETG, Bambu H2C)
 
+Alle Teile gibt es nur als **STEP-Datei** (Bambu Studio und Fusion 360 öffnen sie direkt).
+
 | Datei | Lage auf dem Bett | Hinweis |
 |---|---|---|
-| 1_Gehaeuse_PETG | Boden aufs Bett | keine Stützen |
-| 2_Deckel_PETG **+** 2b_Deckel_Rotfilter_rot-transparent | **Oberseite aufs Bett** (Pfeil-Gravur unten) | zusammen als **ein** Objekt, zwei Farben (siehe unten) |
-| 0_Zusammenbau | | nur zum Anschauen (grün = Bauteile) |
+| 1_Gehaeuse_PETG.step | Boden aufs Bett | keine Stützen |
+| 2_Deckel_mit_Rotfilter.step | **Oberseite aufs Bett** (Pfeil-Gravur unten) | eine Datei mit zwei Körpern: Deckel + Rotfilter, zwei Farben (siehe unten) |
+| 0_Zusammenbau.step | | nur zum Anschauen (grün = Bauteile) |
 
 0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft). Gehäuse außen 95 x 40 x 24 mm.
 
 ### Deckel mit eingedrucktem Rotfilter (zwei Farben)
 
-Der Filter ist ein eigener Körper, der genau in die Tasche über dem Display-Fenster passt (oberste 0,7 mm des Deckels, 1 mm Rand greift unter den Deckel, damit er nicht herausfällt). So bringst du beides in Bambu Studio zusammen:
+Der Filter ist ein eigener Körper in derselben Datei. Er sitzt genau in der Tasche über dem Display-Fenster (oberste 0,7 mm des Deckels, 1 mm Rand greift unter den Deckel, damit er nicht herausfällt).
 
-1. **Beide** Dateien `2_Deckel_PETG.stl` und `2b_Deckel_Rotfilter_rot-transparent.stl` **gleichzeitig** markieren und in Bambu Studio ziehen.
-2. Die Frage „Als ein Objekt mit mehreren Teilen laden?“ mit **Ja** beantworten. Dann sitzen beide Teile genau richtig zueinander.
-3. Links in der Objektliste dem Teil „Rotfilter“ das **rote transluzente PETG** zuweisen, dem Deckel dein normales (am besten schwarzes) PETG.
-4. Objekt markieren, „Auf Fläche legen“ (Taste F) und die **Oberseite** (die mit der Pfeil-Gravur) anklicken, damit sie unten liegt. Der Filter ist dann ganz unten.
-5. Auf die **glatte Druckplatte** (Smooth PEI), dann wird der Filter außen glänzend und klar.
-6. Für den Filter: 100 % Füllung entsteht von selbst (er ist nur 0,7 mm dick). Unter Qualität/Stärke „Muster obere/untere Fläche“ = **Konzentrisch**, dann sieht man keine Zickzack-Linien. Flussrate 100–105 %.
-7. Spülturm/Prime-Tower an lassen (Farbwechsel).
+1. `2_Deckel_mit_Rotfilter.step` in Bambu Studio öffnen. Die Frage „Als ein Objekt mit mehreren Teilen laden?“ mit **Ja** beantworten. Dann sitzen beide Körper genau richtig zueinander.
+2. Links in der Objektliste dem Teil „Rotfilter_rot-transparent“ das **rote transluzente PETG** zuweisen, dem „Deckel_PETG“ dein normales (am besten schwarzes) PETG.
+3. Objekt markieren, „Auf Fläche legen“ (Taste F) und die **Oberseite** (die mit der Pfeil-Gravur) anklicken, damit sie unten liegt. Der Filter ist dann ganz unten.
+4. Auf die **glatte Druckplatte** (Smooth PEI), dann wird der Filter außen glänzend und klar.
+5. Unter Qualität/Stärke „Muster obere/untere Fläche“ = **Konzentrisch**, dann sieht man keine Zickzack-Linien. Flussrate 100–105 %.
+6. Spülturm/Prime-Tower an lassen (Farbwechsel).
 
 **Test:** Display einschalten, im Dunkeln anschauen. Es darf nirgends weißes Licht durchkommen. Ist die Schrift zu blass, die Filterdicke im Generator (`FILT_T`) auf 0,6 mm stellen, ist sie zu hell, auf 0,8 mm.
 
@@ -191,4 +192,4 @@ Genauigkeit realistisch: 1–2° im Azimut, ca. 0,3° in der Höhe. Das reicht, 
 
 - Die Firmware ist **noch nicht auf echter Hardware getestet** und konnte hier nicht kompiliert werden (der Download der ESP32-Werkzeuge war gesperrt). Meldungen vom ersten Kompilieren bitte schicken, die behebe ich.
 - Auf manchen GY-87 sitzt ein **QMC5883L**-Klon statt HMC5883L. Die Firmware erkennt beide.
-- Gehäuse ändern: `ausrichthilfe_generator.py` (CadQuery) mit Ausgabeordner aufrufen, erzeugt STL + STEP.
+- Gehäuse ändern: `ausrichthilfe_generator.py` (CadQuery) mit Ausgabeordner aufrufen, erzeugt die STEP-Dateien.
