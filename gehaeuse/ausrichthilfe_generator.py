@@ -6,8 +6,8 @@ import cadquery as cq
 
 L, W = 95.0, 40.0          # Aussenmasse
 WALL, FLOOR = 2.0, 2.0
-ZR = 25.0                  # Oberkante Unterteil = Unterseite Deckel (Platine 15,3 + 9 mm Platine/Stiftleiste/XIAO + Luft)
-TL = 2.0                   # Deckelstaerke  -> Gesamthoehe 27 mm
+ZR = 28.0                  # Oberkante Unterteil = Unterseite Deckel (Platine 18,3 + 9 mm Platine/Stiftleiste/XIAO + Luft)
+TL = 2.0                   # Deckelstaerke  -> Gesamthoehe 30 mm
 RO = 2.5                   # Eckradius aussen (klein, damit der Schalterrahmen hinten plan aufliegt)
 YI = W / 2 - WALL          # Innenraum y = -YI..+YI (36 mm)
 
@@ -20,7 +20,7 @@ USB_D, USB_FL, USB_MUTTER, USB_LANG = 10.6, 9.4, 15.5, 15.0
 # Lochrasterplatine 23 x 25,4 (9 x 10 Loecher) mit XIAO ESP32C3 flach darauf (links) und den 2 Widerstaenden
 # liegend in einer Reihe daneben (rechts), liegt erhoeht ueber der Buchse
 PB_X0, PB_X1, PB_Y0, PB_Y1 = 6.0, 6.0 + 23.6, -YI + 0.05, -YI + 0.05 + 25.4
-PB_T, PB_Z = 1.6, 15.3
+PB_T, PB_Z = 1.6, 18.3          # 3 mm Luft unter der Platine fuer Loetstellen/Draehte
 # Wippschalter in der rechten Seitenwand (y = +W/2), hinten: Rahmen 21 x 14,8 x 2,3, Koerper 19,8 x 12,2,
 # Koerper 11,5 tief, mit Loetfahnen 19,6 tief
 SW_X, SW_Z = 13.5, 12.8
@@ -30,12 +30,14 @@ SW_TIEF, SW_TIEF_FAHNEN = 11.5, 19.6
 # Taster K12-TE (M12x1, Mutter SW16) im Deckel, ueber dem Akku
 BTN_X, BTN_D = 36.0, 12.3
 # Deckelschrauben M2 in Einschmelzmuttern (Bohrung 3,0, 6,5 tief)
-SCREW_X, SCREW_Y = 41.5, 15.0
+SCREW_X, SCREW_Y = 41.5, 13.6   # etwas nach innen, damit die Antenne links an der Wand Platz hat
 # Display GERUI 1,5" SH1107: Platine 34 x 47, Loecher 29 x 41,75, Glas 33,8 x 37,3 (5 mm ab Pin-Kante), Dicke 4,6
 D_X0 = 45.3                                  # Pin-Kante (hinten)
 D_L, D_W, D_T = 47.0, 34.0, 4.6
 VIS_X0, VIS_X1, VIS_Y = D_X0 + 5 + 2, D_X0 + 5 + 37.3 - 7.8, 33.8 / 2 - 3.5   # sichtbare Flaeche
 FILT_T, FILT_RAND = 0.7, 1.0                 # Rotfilter: oberste 0,7 mm des Deckels, 1 mm Rand unter dem Deckel verankert
+# Klebeantenne 40 x 20 an der linken Seitenwand (y = -W/2), zwischen Platine und Sensor
+ANT_X0 = 30.0
 # Akku 33 x 19,3 x 5,7 unter Taster und Display
 AK_X0, AK_L, AK_W, AK_T = SHELF_X1 + 0.3, 33.0, 19.3, 5.7
 # GY-87 (21,8 x 17,3 x 1,2) vorne an der Nase, Pins vorne, Loch (3,5) hinten rechts
@@ -92,6 +94,8 @@ def base():
     rim = rim.cut(box(gx1 - 0.1, -gy + 2, FLOOR - 1, gx1 + 2, gy - 2, FLOOR + 2))
     b = b.union(rim)
     b = b.union(cyl(GY_HOLE[0], GY_HOLE[1], FLOOR - 0.01, FLOOR + 2.0, 1.55))
+    # Flache Tasche 40 x 20 fuer die Klebeantenne (U.FL) innen an der linken Seitenwand, 0,6 tief
+    b = b.cut(box(ANT_X0 - 0.3, -YI - 0.6, FLOOR + 0.2, ANT_X0 + 40.3, -YI + 0.01, FLOOR + 20.8))
     # Schlitz fuer die Deckelzunge an der Nase
     b = b.cut(box(L - WALL - 0.01, -10.3, ZR - 1.9, L - WALL + 1.0, 10.3, ZR - 0.4))
     return b
