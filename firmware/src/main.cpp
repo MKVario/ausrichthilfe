@@ -38,6 +38,12 @@
 #include <BLEServer.h>
 #include <BLE2902.h>
 
+// Typen vorab: die Arduino-IDE setzt automatisch erzeugte Funktions-Prototypen vor die erste Funktion,
+// dort muessen diese Typen schon bekannt sein.
+struct V3 { float x, y, z; };
+struct Ziel { char name[18]; float ra, dec; };
+struct Meas { bool ok; float az, alt; float feld, dip; };
+
 // ---------- Anpassen ----------
 #define PIN_SDA    6
 #define PIN_SCL    7
@@ -74,7 +80,6 @@ bool feldModell(float la, float lo, Ort &o) {
   return true;
 }
 // Ziele fuer die Anzeige ZIEL (J2000, Grad)
-struct Ziel { char name[18]; float ra, dec; };
 Ziel ZIELE[] = {
   {"Gr. Mag. Wolke", 80.89f, -69.76f},
   {"Kl. Mag. Wolke", 13.19f, -72.83f},
@@ -90,6 +95,7 @@ Ziel ZIELE[] = {
 };
 const uint8_t N_ZIELE = sizeof(ZIELE) / sizeof(ZIELE[0]);
 const uint8_t ZIEL_APP = N_ZIELE - 1;
+bool zielAzAlt(const Ziel &z, const Ort &o, float &az, float &alt);   // steht weiter unten
 const uint8_t N_ORTE = sizeof(ORTE) / sizeof(ORTE[0]);
 const uint8_t KONTRAST[] = {0, 6, 30, 120, 255};   // Stufe 0 = dunkelste
 const char *OTA_SSID = "Ausrichthilfe";
@@ -111,7 +117,6 @@ Preferences prefs;
 Adafruit_BNO08x bno(-1);
 
 // ---------- Vektoren ----------
-struct V3 { float x, y, z; };
 static V3 v3(float x, float y, float z) { V3 r = {x, y, z}; return r; }
 static V3 operator+(V3 a, V3 b) { return v3(a.x + b.x, a.y + b.y, a.z + b.z); }
 static V3 operator-(V3 a, V3 b) { return v3(a.x - b.x, a.y - b.y, a.z - b.z); }
@@ -593,7 +598,6 @@ void calLage() {
 const V3 GEH_X = v3(1, 0, 0);
 
 // ---------- Messung ----------
-struct Meas { bool ok; float az, alt; float feld, dip; };
 // Weltachsen im Sensor-System: oben = fUp, Ost = unten x Feld, Nord = Ost x unten
 Meas measure(bool plate) {
   Meas r = {false, 0, 0, 0, 0};

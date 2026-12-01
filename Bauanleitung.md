@@ -112,7 +112,7 @@ So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Ei
 
 Ordner `firmware/`: PlatformIO (`platformio.ini` + `src/main.cpp`) oder Arduino-IDE (`Ausrichthilfe/Ausrichthilfe.ino`, gleicher Code).
 
-Arduino-IDE: Board „XIAO_ESP32C3“ (oder „ESP32C3 Dev Module“), „USB CDC On Boot: Enabled“. Bibliotheken über den Bibliotheksverwalter: **U8g2** (olikraus) und **Adafruit BNO08x** (die braucht es zum Kompilieren auch ohne BNO085).
+Arduino-IDE: Board **„XIAO_ESP32C3“**, Partition Scheme **„Minimal SPIFFS (1.9MB APP with OTA)“**, „USB CDC On Boot: Enabled“. ESP32-Paket (Espressif) **Version 3.3.x**, nicht 4.0 (4.0 hat eine neue Bluetooth-Bibliothek, damit kompiliert der Sketch nicht). Bibliotheken über den Bibliotheksverwalter: **U8g2** (olikraus) und **Adafruit BNO08x** (die braucht es zum Kompilieren auch ohne BNO085). Getestet: kompiliert und geflasht am 1.12.2026 (1,38 MB, 70 % des App-Speichers).
 
 **Steht das Bild auf dem Kopf**, in der Zeile `U8G2_SH1107_128X128_F_HW_I2C u8g2(U8G2_R0, ...` das `U8G2_R0` durch `U8G2_R2` ersetzen (dreht um 180°).
 
@@ -190,6 +190,6 @@ Genauigkeit realistisch: 1–2° im Azimut, ca. 0,3° in der Höhe. Das reicht, 
 
 ## Hinweise
 
-- Die Firmware ist **noch nicht auf echter Hardware getestet** und konnte hier nicht kompiliert werden (der Download der ESP32-Werkzeuge war gesperrt). Meldungen vom ersten Kompilieren bitte schicken, die behebe ich.
+- Die Firmware kompiliert (ESP32-Paket 3.3.12) und ist auf den XIAO geflasht. Mit Sensoren und Display ist sie noch nicht getestet. Fehlermeldungen bitte schicken, die behebe ich.
 - Auf manchen GY-87 sitzt ein **QMC5883L**-Klon statt HMC5883L. Die Firmware erkennt beide.
 - Gehäuse ändern: `ausrichthilfe_generator.py` (CadQuery) mit Ausgabeordner aufrufen, erzeugt die STEP-Dateien.
