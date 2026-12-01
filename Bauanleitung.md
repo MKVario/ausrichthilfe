@@ -35,7 +35,7 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 | **GY-87** (HW-290): MPU6050 + Kompass + BMP180 | Neigung, Kompass, Temperatur/Luftdruck |
 | Display 1,5" SH1107 128x128 (GERUI), 4 Pins | wird durch den eingedruckten Filter rot |
 | LiPo 1S 300 mAh, 33 x 19,3 x 5,7 mm | reicht für mehrere Nächte |
-| Wippschalter, Rahmen 21 x 14,8 mm, Körper 19,8 x 14,1 mm, ca. 12,7 mm tief | Ein/Aus, in der rechten Seitenwand hinten |
+| Wippschalter, Rahmen 21 x 14,8 mm, Körper 19,8 x 12,2 mm (Loch 20,0 x 12,4), 11,5 mm tief, mit Lötfahnen 19,6 mm | Ein/Aus, in der rechten Seitenwand hinten |
 | USB-C-Einbaubuchse rund (10,6 mm, 2 Flächen 9,4 mm), Mutter 15,5 mm, 2 Drähte | Laden, in der Rückwand |
 | Taster **K12-TE** Edelstahl (M12) | Bedienung, im Deckel hinten |
 | Lochrasterplatine 2,54 mm, 1,6 mm dick, **9 x 8 Löcher** (ca. 23 x 20,5 mm) | Träger für den XIAO und die Widerstände |

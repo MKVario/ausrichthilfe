@@ -20,11 +20,12 @@ USB_D, USB_FL, USB_MUTTER, USB_LANG = 10.6, 9.4, 15.5, 15.0
 # Lochrasterplatine 23 x 20,5 (9 x 8 Loecher) mit XIAO ESP32C3 flach darauf, liegt erhoeht ueber der Buchse
 PB_X0, PB_X1, PB_Y0, PB_Y1 = 6.0, 6.0 + 23.6, -YI, -YI + 21.0
 PB_T, PB_Z = 1.6, 15.3
-# Wippschalter in der rechten Seitenwand (y = +W/2), hinten: Rahmen 21 x 14,8 x 2,3, Koerper 19,8 x 14,1, Tiefe 12,7
-SW_X, SW_Z = 13.5, 13.8
+# Wippschalter in der rechten Seitenwand (y = +W/2), hinten: Rahmen 21 x 14,8 x 2,3, Koerper 19,8 x 12,2,
+# Koerper 11,5 tief, mit Loetfahnen 19,6 tief
+SW_X, SW_Z = 13.5, 12.8
 SW_RAHMEN = (21.0, 14.8)
-SW_KOERPER = (19.8, 14.1)     # Teil, der durchs Loch geht -> Loch = Koerper + 0,1 je Seite (Rahmen ist nur wenig groesser)
-SW_TIEF = 12.7
+SW_KOERPER = (19.8, 12.2)     # Teil, der durchs Loch geht -> Loch = Koerper + 0,1 je Seite = 20,0 x 12,4
+SW_TIEF, SW_TIEF_FAHNEN = 11.5, 19.6
 # Taster K12-TE (M12x1, Mutter SW16) im Deckel, ueber dem Akku
 BTN_X, BTN_D = 36.0, 12.3
 # Deckelschrauben M2 in Einschmelzmuttern (Bohrung 3,0, 6,5 tief)
@@ -73,6 +74,7 @@ def base():
     b = b.cut(box(SW_X - kw, YI - 1, SW_Z - kh, SW_X + kw, W / 2 + 1, SW_Z + kh))                    # Loch
     b = b.cut(box(max(WALL, SW_X - kw - 1.5), YI - 0.01, SW_Z - kh - 1.5, SW_X + kw + 1.5, YI + 0.5, ZR + 0.1))  # Wand innen auf 1,5 mm
     b = b.cut(box(WALL - 0.01, W / 2 - SW_TIEF - 1.0, SW_Z - kh - 0.5, SW_X + kw + 1.0, YI + 0.01, ZR + 0.1))  # Platz in der Ablage
+    b = b.cut(box(SW_X - 7.5, W / 2 - SW_TIEF_FAHNEN - 0.8, SW_Z - 3.0, SW_X + 7.5, W / 2 - SW_TIEF + 0.1, PB_Z - 0.01))  # Loetfahnen
     # Schraubsaeulen fuer Einschmelzmuttern M2 (Bohrung 3,0 x 6,5, oben kleine Einfuehrfase)
     for s in (-1, 1):
         b = b.union(cyl(SCREW_X, s * SCREW_Y, FLOOR - 0.01, ZR, 3.0).intersect(box(0, -W/2 + 0.5, 0, L, W/2 - 0.5, ZR)))
