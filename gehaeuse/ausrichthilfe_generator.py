@@ -17,8 +17,9 @@ NUT_X, ADAPT_D, ADAPT_TIEF = 22.5, 8.3, 9.2       # Huelse 9 mm lang, darueber 0
 # USB-C-Einbaubuchse (2 Draehte, nur Laden): rund 10,6 mit 2 Flaechen (9,4), Mutter 15,5 ueber Ecken, 15 lang mit Kabeln
 USB_Y, USB_Z = -9.5, 9.8
 USB_D, USB_FL, USB_MUTTER, USB_LANG = 10.6, 9.4, 15.5, 15.0
-# Lochrasterplatine 23 x 20,5 (9 x 8 Loecher) mit XIAO ESP32C3 flach darauf, liegt erhoeht ueber der Buchse
-PB_X0, PB_X1, PB_Y0, PB_Y1 = 6.0, 6.0 + 23.6, -YI, -YI + 21.0
+# Lochrasterplatine 23 x 25,4 (9 x 10 Loecher) mit XIAO ESP32C3 flach darauf (links) und den 2 Widerstaenden
+# liegend in einer Reihe daneben (rechts), liegt erhoeht ueber der Buchse
+PB_X0, PB_X1, PB_Y0, PB_Y1 = 6.0, 6.0 + 23.6, -YI + 0.05, -YI + 0.05 + 25.4
 PB_T, PB_Z = 1.6, 15.3
 # Wippschalter in der rechten Seitenwand (y = +W/2), hinten: Rahmen 21 x 14,8 x 2,3, Koerper 19,8 x 12,2,
 # Koerper 11,5 tief, mit Loetfahnen 19,6 tief
@@ -134,8 +135,10 @@ def lid():
 def dummies():   # nur fuer die Zusammenbau-Ansicht
     d = {}
     z = PB_Z
-    d["Lochraster"] = box(PB_X0 + 0.2, PB_Y0 + 0.2, z, PB_X0 + 23.2, PB_Y0 + 20.7, z + PB_T)
-    xy0 = (PB_Y0 + PB_Y1) / 2 - 8.75
+    d["Lochraster"] = box(PB_X0 + 0.2, PB_Y0, z, PB_X0 + 23.2, PB_Y1, z + PB_T)
+    xy0 = PB_Y0 + 0.5
+    for i in range(2):   # Widerstaende 1/4 W liegend, Rastermass 10,16
+        d["Widerstand_%d" % (i + 1)] = cq.Workplane("YZ").circle(1.25).extrude(6.5).translate((PB_X0 + 2.3 + i * 11, PB_Y1 - 2.5, z + PB_T + 1.25))
     d["XIAO_ESP32C3"] = box(PB_X0 + 0.6, xy0, z + PB_T + 0.2, PB_X0 + 21.6, xy0 + 17.5, z + PB_T + 1.2).union(
         box(PB_X0 + 0.2, xy0 + 4.5, z + PB_T + 1.2, PB_X0 + 7.2, xy0 + 13, z + PB_T + 4.4))
     usb = cq.Workplane("YZ").circle(USB_D / 2).extrude(12).translate((WALL - 1, USB_Y, USB_Z))

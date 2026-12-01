@@ -38,7 +38,7 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 | Wippschalter, Rahmen 21 x 14,8 mm, Körper 19,8 x 12,2 mm (Loch 20,0 x 12,4), 11,5 mm tief, mit Lötfahnen 19,6 mm | Ein/Aus, in der rechten Seitenwand hinten |
 | USB-C-Einbaubuchse rund (10,6 mm, 2 Flächen 9,4 mm), Mutter 15,5 mm, 2 Drähte | Laden, in der Rückwand |
 | Taster **K12-TE** Edelstahl (M12) | Bedienung, im Deckel hinten |
-| Lochrasterplatine 2,54 mm, 1,6 mm dick, **9 x 8 Löcher** (ca. 23 x 20,5 mm) | Träger für den XIAO und die Widerstände |
+| Lochrasterplatine 2,54 mm, 1,6 mm dick, **9 x 10 Löcher** (ca. 23 x 25,4 mm) | links der XIAO, rechts daneben die 2 Widerstände liegend in einer Reihe |
 | 2x Widerstand 100 kΩ | Akkuspannung messen |
 | 2x Einschmelzmutter M2 (4 mm lang) + 2x Schraube **M2 x 6, Messing oder A2** | Deckel |
 | Messing-Reduzierhülse 3/8" → 1/4" | Stativgewinde unten im Gehäuse |
@@ -94,7 +94,7 @@ So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Ei
 1. **Einschmelzmuttern:** Die zwei M2-Muttern mit dem Lötkolben (ca. 220 °C) gerade in die zwei Säulen drücken, bis sie bündig sind.
 2. **Messinghülse:** von **unten** mit einem breiten Schlitzschraubendreher in das 8,3-mm-Loch eindrehen. Sie schneidet sich ihr Gewinde selbst. Bündig mit der Bodenfläche, ein Tropfen Sekundenkleber sichert sie. Darüber bleibt eine dünne Deckschicht, damit die 1/4"-Schraube nicht in die Elektronik sticht.
 3. **USB-C-Einbaubuchse** von außen in das runde Loch hinten links stecken (die zwei Flächen oben und unten), innen die Mutter aufdrehen und festziehen. Die Kabel zeigen nach vorn und kommen durch den Schlitz nach oben.
-4. **Lochrasterplatine** vorbereiten: Firmware zuerst über den USB-C am XIAO aufspielen und kurz testen. Dann die Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO **flach** auf die Platine löten, die zwei 100-kΩ-Widerstände dazu. Platine auf die zwei Leisten über der USB-Buchse legen (der XIAO-USB-Anschluss zeigt nach hinten, wird aber nicht mehr gebraucht) und mit zwei Punkten Heißkleber sichern.
+4. **Lochrasterplatine** vorbereiten: Firmware zuerst über den USB-C am XIAO aufspielen und kurz testen. Dann die Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO **flach** auf die linke Seite der Platine löten (lange Seite an der Kante). Die zwei 100-kΩ-Widerstände **liegend** in die freien 2–3 Reihen rechts daneben, hintereinander (je 4 Löcher Abstand). Platine auf die zwei Leisten über der USB-Buchse legen (der XIAO-USB-Anschluss zeigt nach hinten, wird aber nicht mehr gebraucht) und mit zwei Punkten Heißkleber sichern.
 5. **Wippschalter** von außen in den Ausschnitt der rechten Seitenwand (hinten) drücken, bis er einrastet. Die Wand ist dort innen auf 1,5 mm ausgedünnt, damit die Rastnasen greifen. Sitzt er zu stramm, das Loch innen mit einer Feile leicht nacharbeiten. Sitzt er locker, ein Tropfen Heißkleber innen. Plus vom Akku auf einen Anschluss, der Draht zu BAT+ auf den anderen.
 6. **Akku** in das Fach in der Mitte am Boden legen (zwischen die Rippen), mit Klebeband fixieren. Die Drähte laufen durch den Kanal nach hinten.
 7. **GY-87** vorn in den flachen Rahmen legen, Bauteilseite oben, das Befestigungsloch über den Kunststoff-Zapfen, die Pins zur Nase. Mit einem Punkt Heißkleber am Zapfen sichern. 4 Drähte (3.3V, GND, SCL, SDA) seitlich am Akku vorbei nach hinten. **Kein Metall** (keine Schraube) am Sensor!
