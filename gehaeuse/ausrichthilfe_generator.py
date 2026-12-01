@@ -4,7 +4,7 @@
 import os, sys
 import cadquery as cq
 
-L, W = 92.0, 40.0          # Aussenmasse
+L, W = 95.0, 40.0          # Aussenmasse
 WALL, FLOOR = 2.0, 2.0
 ZR = 22.0                  # Oberkante Unterteil = Unterseite Deckel
 TL = 2.0                   # Deckelstaerke  -> Gesamthoehe 24 mm
@@ -12,27 +12,29 @@ RO = 2.5                   # Eckradius aussen (klein, damit der Schalterrahmen h
 YI = W / 2 - WALL          # Innenraum y = -YI..+YI (36 mm)
 
 # Hinten: massive Ablage mit Messing-Reduzierhuelse 3/8" -> 1/4" (von unten eingedreht) fuer die Schnellwechselplatte
-SHELF_X1, SHELF_Z = 27.5, 11.0
-NUT_X, ADAPT_D, ADAPT_TIEF = 21.0, 8.3, 9.2       # Huelse 9 mm lang, darueber 0,6 mm Deckschicht
-# Lochrasterplatine 23 x 20,5 (9 x 8 Loecher) mit XIAO ESP32C3 flach darauf, USB-C hinten an der Wand
-PB_X0, PB_X1, PB_Y0, PB_Y1 = WALL, WALL + 23.6, -YI, -YI + 21.0
-PB_T = 1.6
-USB_Y, USB_Z = (PB_Y0 + PB_Y1) / 2, SHELF_Z + PB_T + 0.2 + 1.0 + 1.6    # Mitte USB-C-Buchse des XIAO
+SHELF_X1, SHELF_Z = 28.0, 11.0
+NUT_X, ADAPT_D, ADAPT_TIEF = 22.5, 8.3, 9.2       # Huelse 9 mm lang, darueber 0,6 mm Deckschicht
+# USB-C-Einbaubuchse (2 Draehte, nur Laden): rund 10,6 mit 2 Flaechen (9,4), Mutter 15,5 ueber Ecken, 15 lang mit Kabeln
+USB_Y, USB_Z = -9.5, 9.8
+USB_D, USB_FL, USB_MUTTER, USB_LANG = 10.6, 9.4, 15.5, 15.0
+# Lochrasterplatine 23 x 20,5 (9 x 8 Loecher) mit XIAO ESP32C3 flach darauf, liegt erhoeht ueber der Buchse
+PB_X0, PB_X1, PB_Y0, PB_Y1 = 6.0, 6.0 + 23.6, -YI, -YI + 21.0
+PB_T, PB_Z = 1.6, 15.3
 # Wippschalter KCD11 (Rahmen 15 x 10, Ausschnitt 13 x 8) in der Rueckwand, rechts neben dem USB-C
 SW_Y, SW_Z = 9.8, 15.5
 # Taster K12-TE (M12x1, Mutter SW16) im Deckel, ueber dem Akku
-BTN_X, BTN_D = 33.0, 12.3
+BTN_X, BTN_D = 36.0, 12.3
 # Deckelschrauben M2 in Einschmelzmuttern (Bohrung 3,0, 6,5 tief)
-SCREW_X, SCREW_Y = 38.5, 15.0
+SCREW_X, SCREW_Y = 41.5, 15.0
 # Display GERUI 1,5" SH1107: Platine 34 x 47, Loecher 29 x 41,75, Glas 33,8 x 37,3 (5 mm ab Pin-Kante), Dicke 4,6
-D_X0 = 42.3                                  # Pin-Kante (hinten)
+D_X0 = 45.3                                  # Pin-Kante (hinten)
 D_L, D_W, D_T = 47.0, 34.0, 4.6
 VIS_X0, VIS_X1, VIS_Y = D_X0 + 5 + 2, D_X0 + 5 + 37.3 - 7.8, 33.8 / 2 - 3.5   # sichtbare Flaeche
 FILT_T, FILT_RAND = 0.7, 1.0                 # Rotfilter: oberste 0,7 mm des Deckels, 1 mm Rand unter dem Deckel verankert
 # Akku 33 x 19,3 x 5,7 unter Taster und Display
 AK_X0, AK_L, AK_W, AK_T = SHELF_X1 + 0.3, 33.0, 19.3, 5.7
 # GY-87 (21,8 x 17,3 x 1,2) vorne an der Nase, Pins vorne, Loch (3,5) hinten rechts
-GY_X0, GY_L, GY_W = 64.5, 22.2, 17.7
+GY_X0, GY_L, GY_W = 67.5, 22.2, 17.7
 GY_HOLE = (GY_X0 + 0.2 + 2.6, -GY_W / 2 + 0.2 + 2.6)
 
 def box(x0, y0, z0, x1, y1, z1):
@@ -53,13 +55,16 @@ def base():
     b = b.union(box(WALL - 0.01, -YI - 0.01, FLOOR - 0.01, SHELF_X1, YI + 0.01, SHELF_Z))
     b = b.cut(cyl(NUT_X, 0, -1, ADAPT_TIEF, ADAPT_D / 2))
     b = b.cut(cq.Workplane().circle(ADAPT_D / 2 + 0.6).workplane(offset=0.6).circle(ADAPT_D / 2).loft().translate((NUT_X, 0, 0)))
-    # Platine liegt am Rand auf, innen 1,2 mm tiefer fuer Loetstellen und Draehte unten
-    b = b.cut(box(PB_X0 + 1.2, PB_Y0 + 1.2, SHELF_Z - 1.2, PB_X1 - 1.2, PB_Y1 - 1.2, SHELF_Z + 0.1))
-    # Kabelkanal von der Platine nach vorne (zu Akku, Display, Sensor)
-    b = b.cut(box(PB_X1 - 1.3, PB_Y0 + 3, SHELF_Z - 1.2, SHELF_X1 + 0.1, PB_Y1 - 3, SHELF_Z + 0.1))
-    # USB-C des XIAO: Oeffnung, Wand aussen auf 1,0 mm ausgeduennt (Stecker greift tief genug)
-    b = b.cut(xslot(-1, WALL + 1, USB_Y, USB_Z, 10.0, 5.0, 2.0))
-    b = b.cut(xslot(-1, 1.0, USB_Y, USB_Z, 13.0, 8.0, 2.5))
+    # Lochrasterplatine liegt auf zwei Leisten (Oberkante PB_Z), darunter sitzt die USB-Buchse
+    for (y0, y1) in ((PB_Y0 - 0.01, PB_Y0 + 1.5), (PB_Y1 - 1.5, PB_Y1)):
+        b = b.union(box(PB_X0 + 0.5, y0, SHELF_Z - 0.01, min(PB_X1, SHELF_X1), y1, PB_Z))
+    # USB-C-Einbaubuchse: Loch rund 10,8 mit Flaechen oben/unten (9,6), innen Platz fuer Mutter und Kabel
+    loch = cq.Workplane("YZ").circle(USB_D / 2 + 0.1).extrude(WALL + 2).translate((-1, USB_Y, USB_Z))
+    b = b.cut(loch.intersect(box(-2, USB_Y - 6, USB_Z - USB_FL / 2 - 0.1, WALL + 2, USB_Y + 6, USB_Z + USB_FL / 2 + 0.1)))
+    mr = USB_MUTTER / 2 + 0.5
+    b = b.cut(box(WALL - 0.01, USB_Y - mr, FLOOR - 0.5, WALL + 3.8, USB_Y + mr, ZR))          # Mutter
+    b = b.cut(cq.Workplane("YZ").circle(USB_D / 2 + 0.7).extrude(USB_LANG).translate((WALL, USB_Y, USB_Z)))   # Koerper
+    b = b.cut(box(WALL + 8, USB_Y - 3, USB_Z, WALL + USB_LANG + 1, USB_Y + 3, ZR))              # Kabel nach oben
     # Wippschalter: Ausschnitt 13,2 x 8,2, Wand dort auf 1,5 mm ausgeduennt (Rastnasen greifen)
     b = b.cut(box(-1, SW_Y - 6.6, SW_Z - 4.1, WALL + 1, SW_Y + 6.6, SW_Z + 4.1))
     b = b.cut(box(1.5, SW_Y - 7.5, SW_Z - 5.0, WALL + 0.01, min(SW_Y + 7.5, YI - 0.01), SW_Z + 5.0))
@@ -113,18 +118,23 @@ def lid():
         for dy in (-14.5, 14.5):
             t = t.union(cyl(D_X0 + dx, dy, ZR - 4.2, ZR + 0.01, 1.0))
     # Pfeil zur Nase (graviert 0,6 mm) = Messachse
-    arrow = (cq.Workplane().polyline([(80, -1.6), (84.5, -1.6), (84.5, -4.5), (90, 0), (84.5, 4.5), (84.5, 1.6), (80, 1.6)]).close()
+    arrow = (cq.Workplane().polyline([(83, -1.6), (87.5, -1.6), (87.5, -4.5), (93, 0), (87.5, 4.5), (87.5, 1.6), (83, 1.6)]).close()
              .extrude(1.0).translate((0, 0, ZR + TL - 0.6)))
     t = t.cut(arrow)
     return t
 
 def dummies():   # nur fuer die Zusammenbau-Ansicht
     d = {}
-    z = SHELF_Z
+    z = PB_Z
     d["Lochraster"] = box(PB_X0 + 0.2, PB_Y0 + 0.2, z, PB_X0 + 23.2, PB_Y0 + 20.7, z + PB_T)
     xy0 = (PB_Y0 + PB_Y1) / 2 - 8.75
-    d["XIAO_ESP32C3"] = box(WALL + 0.6, xy0, z + PB_T + 0.2, WALL + 21.6, xy0 + 17.5, z + PB_T + 1.2).union(
-        box(WALL + 0.2, USB_Y - 4.5, USB_Z - 1.6, WALL + 7.2, USB_Y + 4.5, USB_Z + 1.6))
+    d["XIAO_ESP32C3"] = box(PB_X0 + 0.6, xy0, z + PB_T + 0.2, PB_X0 + 21.6, xy0 + 17.5, z + PB_T + 1.2).union(
+        box(PB_X0 + 0.2, xy0 + 4.5, z + PB_T + 1.2, PB_X0 + 7.2, xy0 + 13, z + PB_T + 4.4))
+    usb = cq.Workplane("YZ").circle(USB_D / 2).extrude(12).translate((WALL - 1, USB_Y, USB_Z))
+    usb = usb.intersect(box(-5, USB_Y - 6, USB_Z - USB_FL / 2, 20, USB_Y + 6, USB_Z + USB_FL / 2))
+    usb = usb.union(cq.Workplane("YZ").circle(6.5).extrude(1.5).translate((-1.5, USB_Y, USB_Z)))
+    usb = usb.union(cq.Workplane("YZ").polygon(6, USB_MUTTER).extrude(2.5).translate((WALL + 0.2, USB_Y, USB_Z)))
+    d["USB-C-Buchse"] = usb
     d["Wippschalter"] = box(WALL, SW_Y - 6.5, SW_Z - 4.0, WALL + 15, SW_Y + 6.5, SW_Z + 4.0).union(
         box(-2.5, SW_Y - 7.5, SW_Z - 5.0, 0, SW_Y + 7.5, SW_Z + 5.0))
     d["Akku"] = box(AK_X0, -AK_W / 2, FLOOR, AK_X0 + AK_L, AK_W / 2, FLOOR + AK_T)

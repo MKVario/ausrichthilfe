@@ -1,6 +1,6 @@
 # Ausrichthilfe für den MSM Nomad
 
-Kleines Kästchen (92 x 40 x 24 mm, ca. 60 g mit Akku), das beim Aufbau anzeigt, wie weit Azimut (wahrer Süden) und Polhöhe noch danebenliegen. Damit steht die Wiege schon auf etwa 1–2° genau, bevor du in den Polsucher schaust. Die Feinausrichtung auf Sigma Octantis machst du wie gewohnt mit dem Polsucher.
+Kleines Kästchen (95 x 40 x 24 mm, ca. 60 g mit Akku), das beim Aufbau anzeigt, wie weit Azimut (wahrer Süden) und Polhöhe noch danebenliegen. Damit steht die Wiege schon auf etwa 1–2° genau, bevor du in den Polsucher schaust. Die Feinausrichtung auf Sigma Octantis machst du wie gewohnt mit dem Polsucher.
 
 ## So misst es
 
@@ -31,11 +31,12 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 
 | Teil | Hinweis |
 |---|---|
-| Seeed **XIAO ESP32C3** mit Stab-/Klebeantenne (U.FL) | Rechner, Bluetooth/WLAN, **lädt den Akku selbst** über USB-C |
+| Seeed **XIAO ESP32C3** mit Klebeantenne (U.FL) | Rechner, Bluetooth/WLAN, **lädt den Akku selbst** (über 5V-Pin) |
 | **GY-87** (HW-290): MPU6050 + Kompass + BMP180 | Neigung, Kompass, Temperatur/Luftdruck |
 | Display 1,5" SH1107 128x128 (GERUI), 4 Pins | wird durch den eingedruckten Filter rot |
 | LiPo 1S 300 mAh, 33 x 19,3 x 5,7 mm | reicht für mehrere Nächte |
 | Wippschalter (KCD11-Bauform, Rahmen 15 x 10) | Ein/Aus, in der Rückwand |
+| USB-C-Einbaubuchse rund (10,6 mm, 2 Flächen 9,4 mm), Mutter 15,5 mm, 2 Drähte | Laden, in der Rückwand |
 | Taster **K12-TE** Edelstahl (M12) | Bedienung, im Deckel hinten |
 | Lochrasterplatine 2,54 mm, 1,6 mm dick, **9 x 8 Löcher** (ca. 23 x 20,5 mm) | Träger für den XIAO und die Widerstände |
 | 2x Widerstand 100 kΩ | Akkuspannung messen |
@@ -54,7 +55,7 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 | 2_Deckel_PETG **+** 2b_Deckel_Rotfilter_rot-transparent | **Oberseite aufs Bett** (Pfeil-Gravur unten) | zusammen als **ein** Objekt, zwei Farben (siehe unten) |
 | 0_Zusammenbau | | nur zum Anschauen (grün = Bauteile) |
 
-0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft). Gehäuse außen 92 x 40 x 24 mm.
+0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft). Gehäuse außen 95 x 40 x 24 mm.
 
 ### Deckel mit eingedrucktem Rotfilter (zwei Farben)
 
@@ -78,19 +79,21 @@ Der Filter ist ein eigener Körper, der genau in die Tasche über dem Display-Fe
 - Taster: D3 (GPIO5) → Taster → GND.
 - Akku: **Stecker abschneiden.** Plus (rot) → Wippschalter → Pad **BAT+** unten am XIAO. Minus (schwarz) → Pad **BAT−**. Die Pads sind auf der Unterseite, darum **zuerst** die zwei Drähte an den XIAO löten, dann den XIAO auf die Lochrasterplatine.
 - Akkuspannung: hinter dem Schalter 100 kΩ nach D1 (GPIO3), von D1 100 kΩ nach GND (beides auf der Lochrasterplatine).
-- **Laden:** Schalter auf **EIN** und USB-C einstecken. Bei AUS ist der Akku abgetrennt. Dann läuft der XIAO nur vom USB (zum Flashen ist das egal).
+- **USB-C-Einbaubuchse:** Plus (rot) an **5V** des XIAO, Minus an **GND**. Sie hat nur 2 Drähte, also nur Strom.
+- **Laden:** Schalter auf **EIN** und Kabel in die Buchse hinten. Bei AUS ist der Akku abgetrennt.
+- **Firmware:** das erste Mal **vor dem Einbau** direkt über den USB-C am XIAO aufspielen. Danach kommen Updates per WLAN (Menü „Handy verbinden“), dafür muss nichts aufgeschraubt werden.
 - Antenne auf die U.FL-Buchse des XIAO drücken (klickt hörbar).
 
 ## Zusammenbau (Schritt für Schritt)
 
 ![Vorschau](gehaeuse/Vorschau.png)
 
-So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten die Ablage mit Lochrasterplatine + XIAO (USB-C in der Rückwand) und rechts daneben der Wippschalter. In der Mitte am Boden der Akku, darüber im Deckel der Taster. Vorn unter dem Display liegt das GY-87, ganz vorn an der Nase (Pfeilspitze), möglichst weit weg von Akku und Taster.
+So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Einbaubuchse, darüber auf zwei Leisten die Lochrasterplatine mit dem XIAO, rechts in der Rückwand der Wippschalter. Darunter steckt die Messinghülse. In der Mitte am Boden der Akku, darüber im Deckel der Taster. Vorn unter dem Display liegt das GY-87, ganz vorn an der Nase (Pfeilspitze), möglichst weit weg von Akku und Taster.
 
 1. **Einschmelzmuttern:** Die zwei M2-Muttern mit dem Lötkolben (ca. 220 °C) gerade in die zwei Säulen drücken, bis sie bündig sind.
 2. **Messinghülse:** von **unten** mit einem breiten Schlitzschraubendreher in das 8,3-mm-Loch eindrehen. Sie schneidet sich ihr Gewinde selbst. Bündig mit der Bodenfläche, ein Tropfen Sekundenkleber sichert sie. Darüber bleibt eine dünne Deckschicht, damit die 1/4"-Schraube nicht in die Elektronik sticht.
-3. **Lochrasterplatine** vorbereiten: Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO **flach** auf die Platine löten, die USB-C-Buchse bündig an der Kante. Die zwei 100-kΩ-Widerstände dazu.
-4. Platine in die Ablage hinten links legen (sie liegt am Rand auf, darunter ist Platz für Lötstellen). USB-C muss genau in der Öffnung sitzen. Mit zwei Punkten Heißkleber sichern.
+3. **USB-C-Einbaubuchse** von außen in das runde Loch hinten links stecken (die zwei Flächen oben und unten), innen die Mutter aufdrehen und festziehen. Die Kabel zeigen nach vorn und kommen durch den Schlitz nach oben.
+4. **Lochrasterplatine** vorbereiten: Firmware zuerst über den USB-C am XIAO aufspielen und kurz testen. Dann die Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO **flach** auf die Platine löten, die zwei 100-kΩ-Widerstände dazu. Platine auf die zwei Leisten über der USB-Buchse legen (der XIAO-USB-Anschluss zeigt nach hinten, wird aber nicht mehr gebraucht) und mit zwei Punkten Heißkleber sichern.
 5. **Wippschalter** von außen in den Ausschnitt der Rückwand drücken, bis er einrastet. Plus vom Akku auf einen Anschluss, der Draht zu BAT+ auf den anderen.
 6. **Akku** in das Fach in der Mitte am Boden legen (zwischen die Rippen), mit Klebeband fixieren. Die Drähte laufen durch den Kanal nach hinten.
 7. **GY-87** vorn in den flachen Rahmen legen, Bauteilseite oben, das Befestigungsloch über den Kunststoff-Zapfen, die Pins zur Nase. Mit einem Punkt Heißkleber am Zapfen sichern. 4 Drähte (3.3V, GND, SCL, SDA) seitlich am Akku vorbei nach hinten. **Kein Metall** (keine Schraube) am Sensor!
