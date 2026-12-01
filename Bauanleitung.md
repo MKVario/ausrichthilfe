@@ -1,6 +1,6 @@
 # Ausrichthilfe für den MSM Nomad
 
-Kleines Kästchen (95 x 40 x 24 mm, ca. 60 g mit Akku), das beim Aufbau anzeigt, wie weit Azimut (wahrer Süden) und Polhöhe noch danebenliegen. Damit steht die Wiege schon auf etwa 1–2° genau, bevor du in den Polsucher schaust. Die Feinausrichtung auf Sigma Octantis machst du wie gewohnt mit dem Polsucher.
+Kleines Kästchen (95 x 40 x 27 mm, ca. 60 g mit Akku), das beim Aufbau anzeigt, wie weit Azimut (wahrer Süden) und Polhöhe noch danebenliegen. Damit steht die Wiege schon auf etwa 1–2° genau, bevor du in den Polsucher schaust. Die Feinausrichtung auf Sigma Octantis machst du wie gewohnt mit dem Polsucher.
 
 ## So misst es
 
@@ -57,7 +57,7 @@ Alle Teile gibt es nur als **STEP-Datei** (Bambu Studio und Fusion 360 öffnen s
 | 2_Deckel_mit_Rotfilter.step | **Oberseite aufs Bett** (Pfeil-Gravur unten) | eine Datei mit zwei Körpern: Deckel + Rotfilter, zwei Farben (siehe unten) |
 | 0_Zusammenbau.step | | nur zum Anschauen (grün = Bauteile) |
 
-0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft). Gehäuse außen 95 x 40 x 24 mm.
+0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft). Gehäuse außen 95 x 40 x 27 mm.
 
 ### Deckel mit eingedrucktem Rotfilter (zwei Farben)
 
@@ -94,7 +94,7 @@ So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Ei
 1. **Einschmelzmuttern:** Die zwei M2-Muttern mit dem Lötkolben (ca. 220 °C) gerade in die zwei Säulen drücken, bis sie bündig sind.
 2. **Messinghülse:** von **unten** mit einem breiten Schlitzschraubendreher in das 8,3-mm-Loch eindrehen. Sie schneidet sich ihr Gewinde selbst. Bündig mit der Bodenfläche, ein Tropfen Sekundenkleber sichert sie. Darüber bleibt eine dünne Deckschicht, damit die 1/4"-Schraube nicht in die Elektronik sticht.
 3. **USB-C-Einbaubuchse** von außen in das runde Loch hinten links stecken (die zwei Flächen oben und unten), innen die Mutter aufdrehen und festziehen. Die Kabel zeigen nach vorn und kommen durch den Schlitz nach oben.
-4. **Lochrasterplatine** vorbereiten: Firmware zuerst über den USB-C am XIAO aufspielen und kurz testen. Dann die Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO **flach** auf die linke Seite der Platine löten (lange Seite an der Kante). Die zwei 100-kΩ-Widerstände **liegend** in die freien 2–3 Reihen rechts daneben, hintereinander (je 4 Löcher Abstand). Platine auf die zwei Leisten über der USB-Buchse legen (der XIAO-USB-Anschluss zeigt nach hinten, wird aber nicht mehr gebraucht) und mit zwei Punkten Heißkleber sichern.
+4. **Lochrasterplatine** vorbereiten: Firmware zuerst über den USB-C am XIAO aufspielen und kurz testen. Dann die Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO auf seiner **Stiftleiste** auf die linke Seite der Platine löten (lange Seite an der Kante, Platine + Leiste + XIAO max. 9 mm hoch). Die zwei 100-kΩ-Widerstände **liegend** in die freien 2–3 Reihen rechts daneben, hintereinander (je 4 Löcher Abstand). Platine auf die zwei Leisten über der USB-Buchse legen (der XIAO-USB-Anschluss zeigt nach hinten, wird aber nicht mehr gebraucht) und mit zwei Punkten Heißkleber sichern.
 5. **Wippschalter** von außen in den Ausschnitt der rechten Seitenwand (hinten) drücken, bis er einrastet. Die Wand ist dort innen auf 1,5 mm ausgedünnt, damit die Rastnasen greifen. Sitzt er zu stramm, das Loch innen mit einer Feile leicht nacharbeiten. Sitzt er locker, ein Tropfen Heißkleber innen. Plus vom Akku auf einen Anschluss, der Draht zu BAT+ auf den anderen.
 6. **Akku** in das Fach in der Mitte am Boden legen (zwischen die Rippen), mit Klebeband fixieren. Die Drähte laufen durch den Kanal nach hinten.
 7. **GY-87** vorn in den flachen Rahmen legen, Bauteilseite oben, das Befestigungsloch über den Kunststoff-Zapfen, die Pins zur Nase. Mit einem Punkt Heißkleber am Zapfen sichern. 4 Drähte (3.3V, GND, SCL, SDA) seitlich am Akku vorbei nach hinten. **Kein Metall** (keine Schraube) am Sensor!

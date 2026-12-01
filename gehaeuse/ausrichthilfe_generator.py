@@ -6,8 +6,8 @@ import cadquery as cq
 
 L, W = 95.0, 40.0          # Aussenmasse
 WALL, FLOOR = 2.0, 2.0
-ZR = 22.0                  # Oberkante Unterteil = Unterseite Deckel
-TL = 2.0                   # Deckelstaerke  -> Gesamthoehe 24 mm
+ZR = 25.0                  # Oberkante Unterteil = Unterseite Deckel (Platine 15,3 + 9 mm Platine/Stiftleiste/XIAO + Luft)
+TL = 2.0                   # Deckelstaerke  -> Gesamthoehe 27 mm
 RO = 2.5                   # Eckradius aussen (klein, damit der Schalterrahmen hinten plan aufliegt)
 YI = W / 2 - WALL          # Innenraum y = -YI..+YI (36 mm)
 
@@ -139,8 +139,9 @@ def dummies():   # nur fuer die Zusammenbau-Ansicht
     xy0 = PB_Y0 + 0.5
     for i in range(2):   # Widerstaende 1/4 W liegend, Rastermass 10,16
         d["Widerstand_%d" % (i + 1)] = cq.Workplane("YZ").circle(1.25).extrude(6.5).translate((PB_X0 + 2.3 + i * 11, PB_Y1 - 2.5, z + PB_T + 1.25))
-    d["XIAO_ESP32C3"] = box(PB_X0 + 0.6, xy0, z + PB_T + 0.2, PB_X0 + 21.6, xy0 + 17.5, z + PB_T + 1.2).union(
-        box(PB_X0 + 0.2, xy0 + 4.5, z + PB_T + 1.2, PB_X0 + 7.2, xy0 + 13, z + PB_T + 4.4))
+    zx = z + PB_T + 2.5   # XIAO auf Stiftleiste: Platine + Leiste + XIAO + USB-C = 9,0 mm
+    d["XIAO_ESP32C3"] = box(PB_X0 + 0.6, xy0, zx, PB_X0 + 21.6, xy0 + 17.5, zx + 1.0).union(
+        box(PB_X0 + 0.2, xy0 + 4.5, zx + 1.0, PB_X0 + 7.2, xy0 + 13, z + 9.0))
     usb = cq.Workplane("YZ").circle(USB_D / 2).extrude(12).translate((WALL - 1, USB_Y, USB_Z))
     usb = usb.intersect(box(-5, USB_Y - 6, USB_Z - USB_FL / 2, 20, USB_Y + 6, USB_Z + USB_FL / 2))
     usb = usb.union(cq.Workplane("YZ").circle(6.5).extrude(1.5).translate((-1.5, USB_Y, USB_Z)))
