@@ -587,6 +587,11 @@ void calLage() {
   msg("Lage gespeichert", a, b, "", "Taste = weiter"); waitButton();
 }
 
+// Richtung der Pfeilspitze (Gehaeuse-Nase) im System des Beschleunigungssensors (X-/Y-Pfeil auf der Sensorplatine).
+// Zeigt der X-Pfeil auf der Platine zur Nase: v3(1,0,0). Zeigt er nach hinten: v3(-1,0,0).
+// Zeigt der Y-Pfeil zur Nase: v3(0,1,0), Y-Pfeil nach hinten: v3(0,-1,0).
+const V3 GEH_X = v3(1, 0, 0);
+
 // ---------- Messung ----------
 struct Meas { bool ok; float az, alt; float feld, dip; };
 // Weltachsen im Sensor-System: oben = fUp, Ost = unten x Feld, Nord = Ost x unten
@@ -605,7 +610,7 @@ Meas measure(bool plate) {
     r.az = wrap360(deg(atan2f(ne, nn)) + 180.0f + o.decl);
     r.ok = r.alt > 4.0f;
   } else {       // Achse: Gehaeuse-X (Pfeil auf dem Deckel)
-    V3 x = norm(v3(1, 0, 0) - nc * nc.x);
+    V3 x = norm(GEH_X - nc * dot(nc, GEH_X));
     r.alt = deg(asinf(fmaxf(-1, fminf(1, dot(x, up)))));
     r.az = wrap360(deg(atan2f(dot(x, east), dot(x, north))) + o.decl);
     r.ok = fabsf(r.alt) < 80.0f;
@@ -710,7 +715,7 @@ void drawZiel() {
 void drawLibelle() {
   V3 up = norm(fUp);
   V3 nc = norm(v3(cal.nc[0], cal.nc[1], cal.nc[2]));
-  V3 xc = norm(v3(1, 0, 0) - nc * nc.x);
+  V3 xc = norm(GEH_X - nc * dot(nc, GEH_X));
   V3 yc = cross(nc, xc);
   float tx = deg(asinf(fmaxf(-1, fminf(1, dot(xc, up)))));   // > 0: Pfeilspitze liegt hoeher
   float ty = deg(asinf(fmaxf(-1, fminf(1, dot(yc, up)))));

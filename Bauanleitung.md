@@ -1,8 +1,6 @@
 # Ausrichthilfe für den MSM Nomad
 
-Kleines Kästchen (92 x 44 x 24 mm, ca. 60–70 g mit Akku), das beim Aufbau anzeigt, wie weit Azimut (wahrer Süden) und Polhöhe noch danebenliegen. Damit steht die Wiege schon auf etwa 1–2° genau, bevor du in den Polsucher schaust. Die Feinausrichtung auf Sigma Octantis machst du wie gewohnt mit dem Polsucher.
-
-![Vorschau](gehaeuse/Vorschau.png)
+Kleines Kästchen (92 x 40 x 24 mm, ca. 60 g mit Akku), das beim Aufbau anzeigt, wie weit Azimut (wahrer Süden) und Polhöhe noch danebenliegen. Damit steht die Wiege schon auf etwa 1–2° genau, bevor du in den Polsucher schaust. Die Feinausrichtung auf Sigma Octantis machst du wie gewohnt mit dem Polsucher.
 
 ## So misst es
 
@@ -29,81 +27,90 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 
 „Test Nord“ ist zum Ausprobieren daheim. Dann zeigt das Ziel nach Norden, und du kannst das Ergebnis mit dem Polarstern im Polsucher vergleichen. Wohnst du deutlich weiter nördlich, trägst du `lat` im Programm ein (Zeile `ORTE`).
 
-## Einkaufsliste (ca. 12–15 €, ESP32-C3 SuperMini hast du schon)
+## Teileliste (alles da)
 
-| Teil | Hinweis | ca. € |
-|---|---|---|
-| ESP32-C3 SuperMini | wie beim Flatpanel | (3) |
-| GY-521 (MPU6050) | Neigung | 3 |
-| GY-273 / GY-271 (QMC5883L oder HMC5883L) | Kompass. Was drauf ist, erkennt die Firmware | 3,50 |
-| OLED 0,96" 128x64 I2C (SSD1306), 4 Pins | weiß oder blau, wird rot gefiltert | 3–4 |
-| TP4056-Lademodul **USB-C mit Schutzschaltung** (6 Pads: IN, B+, B−, OUT+, OUT−) | Laden des Akkus | 1 |
-| LiPo 1S, 400–600 mAh, **max. 35 x 30 x 6 mm** (z. B. 503035) | reicht für viele Nächte (ca. 40 mA) | 4 |
-| Schiebeschalter SS12D00 (Hebel 4 mm) | Ein/Aus | 0,20 |
-| Taster 6 x 6 mm, **Höhe 5 mm** | Bedienung | 0,10 |
-| 2x Widerstand 100 kΩ | Akkuspannung messen | |
-| Messing-Reduzierhülse 3/8" → 1/4" (hast du) | Stativgewinde unten im Gehäuse | – |
-| Schnellwechselplatte 38 x 40 x 10 mm mit 1/4"-Schraube (hast du) | damit klemmt das Gerät in der Wiege wie der Nomad | – |
-| 2x Schraube M2 x 8, **Messing oder A2**, selbstschneidend | Deckel | |
-| dünne Litze, doppelseitiges Klebeband (dünn, nicht Schaum) | | |
-| optional: Stück rote Filterfolie oder rotes Acryl 0,8 mm | falls du kein rot-transparentes Filament hast | |
+| Teil | Hinweis |
+|---|---|
+| Seeed **XIAO ESP32C3** mit Stab-/Klebeantenne (U.FL) | Rechner, Bluetooth/WLAN, **lädt den Akku selbst** über USB-C |
+| **GY-87** (HW-290): MPU6050 + Kompass + BMP180 | Neigung, Kompass, Temperatur/Luftdruck |
+| Display 1,5" SH1107 128x128 (GERUI), 4 Pins | wird durch den eingedruckten Filter rot |
+| LiPo 1S 300 mAh, 33 x 19,3 x 5,7 mm | reicht für mehrere Nächte |
+| Wippschalter (KCD11-Bauform, Rahmen 15 x 10) | Ein/Aus, in der Rückwand |
+| Taster **K12-TE** Edelstahl (M12) | Bedienung, im Deckel hinten |
+| Lochrasterplatine 2,54 mm, 1,6 mm dick, **9 x 8 Löcher** (ca. 23 x 20,5 mm) | Träger für den XIAO und die Widerstände |
+| 2x Widerstand 100 kΩ | Akkuspannung messen |
+| 2x Einschmelzmutter M2 (4 mm lang) + 2x Schraube **M2 x 6, Messing oder A2** | Deckel |
+| Messing-Reduzierhülse 3/8" → 1/4" | Stativgewinde unten im Gehäuse |
+| Schnellwechselplatte 38 x 40 x 10 mm mit 1/4"-Schraube | damit klemmt das Gerät in der Wiege wie der Nomad |
+| dünne Litze, Heißkleber, dünnes doppelseitiges Klebeband | |
 
-Statt GY-521 + GY-273 geht auch: **GY-87** (MPU6050 + Kompass auf einer Platine) oder **BNO085** (ca. 15–25 €, kalibriert den Kompass selbst). Beide passen ins Sensorfeld (max. 21 x 37 mm).
-
-**Möglichst kein Stahl in der Nähe des Sensors:** Messing- oder A2-Schrauben, Messinghülse. Die Stahlschraube der Schnellwechselplatte sitzt am USB-Ende, ca. 55 mm vom Sensor weg. Weil sie fest am Gerät bleibt, rechnet die Kalibrierung sie heraus. **Darum die Platte vor dem Kalibrieren anschrauben und dranlassen.** Was fest im Gerät sitzt, rechnet die Kalibrierung zwar heraus, aber je weniger, desto stabiler.
+**Möglichst kein Stahl in der Nähe des Sensors:** Messing- oder A2-Schrauben, Messinghülse. Der Edelstahl-Taster sitzt über 50 mm vom Kompass weg. Die Stahlschraube der Schnellwechselplatte sitzt am USB-Ende. Was fest im Gerät sitzt, rechnet die Kalibrierung heraus. **Darum erst alles einbauen und zuschrauben (auch die Platte), dann kalibrieren.**
 
 ## Druck (PETG, Bambu H2C)
 
 | Datei | Lage auf dem Bett | Hinweis |
 |---|---|---|
 | 1_Gehaeuse_PETG | Boden aufs Bett | keine Stützen |
-| 2_Deckel_PETG | **Oberseite aufs Bett** (Pfeil-Gravur unten) | keine Stützen |
-| 3_Rotfilter_rot-transparent | flach | dein rotes transluzentes PETG, Einstellungen siehe unten |
+| 2_Deckel_PETG **+** 2b_Deckel_Rotfilter_rot-transparent | **Oberseite aufs Bett** (Pfeil-Gravur unten) | zusammen als **ein** Objekt, zwei Farben (siehe unten) |
 | 0_Zusammenbau | | nur zum Anschauen (grün = Bauteile) |
 
-0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft).
+0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft). Gehäuse außen 92 x 40 x 24 mm.
 
-### Rotfilter aus rotem transluzentem PETG
+### Deckel mit eingedrucktem Rotfilter (zwei Farben)
 
-Das weiße 1,5"-Display bleibt, der gedruckte Filter macht es rot. Damit es klar und gleichmäßig durchscheint:
+Der Filter ist ein eigener Körper, der genau in die Tasche über dem Display-Fenster passt (oberste 0,7 mm des Deckels, 1 mm Rand greift unter den Deckel, damit er nicht herausfällt). So bringst du beides in Bambu Studio zusammen:
 
-- **Dicke 0,6–0,8 mm** (3–4 Schichten zu 0,2 mm). Dünner wird es fleckig, dicker zu dunkel. Wenn die Schrift zu blass ist, im Slicer auf 0,6 mm skalieren (nur Höhe).
-- **100 % Füllung**, Füllmuster oben und unten **konzentrisch** (Bambu Studio: Qualität/Stärke, „Muster obere/untere Fläche“ = Konzentrisch). Dann sieht man keine Zickzack-Linien vor dem Display.
-- Linienbreite 0,42 mm und **Flussrate 100–105 %**, damit keine Lücken zwischen den Bahnen bleiben (Lücken lassen weißes Licht durch).
-- **Auf die glatte Druckplatte** (Smooth PEI oder Glas), dann wird die Unterseite glänzend und klar. Diese Seite kommt zum Betrachter.
-- Langsam drucken (Außenwand/Füllung ca. 50 mm/s), Kühlung eher wenig (30–50 %), Düse ca. 240 °C: Das PETG verschmilzt besser und wird durchsichtiger.
-- **Test:** Filter auf das leuchtende Display legen, im Dunkeln anschauen. Es darf nirgends weißes Licht durchkommen. Wenn doch: eine Schicht dicker.
+1. **Beide** Dateien `2_Deckel_PETG.stl` und `2b_Deckel_Rotfilter_rot-transparent.stl` **gleichzeitig** markieren und in Bambu Studio ziehen.
+2. Die Frage „Als ein Objekt mit mehreren Teilen laden?“ mit **Ja** beantworten. Dann sitzen beide Teile genau richtig zueinander.
+3. Links in der Objektliste dem Teil „Rotfilter“ das **rote transluzente PETG** zuweisen, dem Deckel dein normales (am besten schwarzes) PETG.
+4. Objekt markieren, „Auf Fläche legen“ (Taste F) und die **Oberseite** (die mit der Pfeil-Gravur) anklicken, damit sie unten liegt. Der Filter ist dann ganz unten.
+5. Auf die **glatte Druckplatte** (Smooth PEI), dann wird der Filter außen glänzend und klar.
+6. Für den Filter: 100 % Füllung entsteht von selbst (er ist nur 0,7 mm dick). Unter Qualität/Stärke „Muster obere/untere Fläche“ = **Konzentrisch**, dann sieht man keine Zickzack-Linien. Flussrate 100–105 %.
+7. Spülturm/Prime-Tower an lassen (Farbwechsel).
 
-Die Maße passen zum Display-Fenster. Weil das Gehäuse für das 1,5"-Display (SH1107) ohnehin noch umgebaut wird, passe ich den Filter dann mit an (ca. 36 x 30 mm Sichtfeld).
+**Test:** Display einschalten, im Dunkeln anschauen. Es darf nirgends weißes Licht durchkommen. Ist die Schrift zu blass, die Filterdicke im Generator (`FILT_T`) auf 0,6 mm stellen, ist sie zu hell, auf 0,8 mm.
 
 ## Verdrahtung
 
 ![Schaltplan](gehaeuse/Schaltplan.png)
 
-- I2C: **SDA = GPIO6, SCL = GPIO7**, alle Module parallel (OLED, GY-521, GY-273), VCC an **3V3**.
-- Taster: GPIO5 → Taster → GND.
-- Akku: LiPo an B+/B− des TP4056. OUT+ → Schiebeschalter → **5V** des ESP32. OUT− → GND.
-- Akkuspannung: hinter dem Schalter 100 kΩ nach GPIO3, von GPIO3 100 kΩ nach GND.
-- Rote Power-LED des ESP32 mit schwarzem Klebeband oder Lack abdecken. Die blaue LED (GPIO8) schaltet die Firmware aus.
-- **Zum Flashen über den USB-C des ESP32 den Schiebeschalter ausschalten.**
+- I2C: **SDA = D4 (GPIO6), SCL = D5 (GPIO7)**, Display und GY-87 parallel. Display VCC an **3V3**, GY-87 an den Pin **3.3V** (nicht VCC_IN). Alle GND zusammen.
+- Taster: D3 (GPIO5) → Taster → GND.
+- Akku: **Stecker abschneiden.** Plus (rot) → Wippschalter → Pad **BAT+** unten am XIAO. Minus (schwarz) → Pad **BAT−**. Die Pads sind auf der Unterseite, darum **zuerst** die zwei Drähte an den XIAO löten, dann den XIAO auf die Lochrasterplatine.
+- Akkuspannung: hinter dem Schalter 100 kΩ nach D1 (GPIO3), von D1 100 kΩ nach GND (beides auf der Lochrasterplatine).
+- **Laden:** Schalter auf **EIN** und USB-C einstecken. Bei AUS ist der Akku abgetrennt. Dann läuft der XIAO nur vom USB (zum Flashen ist das egal).
+- Antenne auf die U.FL-Buchse des XIAO drücken (klickt hörbar).
 
-## Zusammenbau
+## Zusammenbau (Schritt für Schritt)
 
-1. Messing-Reduzierhülse von **unten** mit einem breiten Schlitzschraubendreher in das 8,3-mm-Loch eindrehen (die Ablage ist dort massiv, die Hülse schneidet sich ihr 3/8"-Gewinde selbst), bis sie bündig oder knapp unter der Bodenfläche sitzt. Ein Tropfen Sekundenkleber sichert sie. Dann die Schnellwechselplatte mit ihrer 1/4"-Schraube darunterschrauben. Die Platte darf beliebig verdreht sitzen, das stört die Messung nicht.
-2. ESP32 (links, USB-C an die Wand) und TP4056 (rechts) mit dünnem Klebeband auf die Ablage kleben, beide USB-C-Buchsen bündig an die Öffnungen.
-3. Akku ins Mittelfeld kleben, Schalter innen an den Schlitz in der Seitenwand kleben (Heißkleber an den Seiten, Hebel muss frei laufen).
-4. **Sensoren** auf die erhöhte Fläche an der Nase (Pfeilspitze), **satt und flach** mit dünnem Klebeband:
-   - GY-521: Bauteilseite oben, **X-Pfeil zur Nase**.
-   - GY-273 daneben, ebenfalls Bauteilseite oben. Die Ausrichtung des Kompasses ist egal, die Firmware erkennt seine Achsen bei der Kalibrierung selbst.
-5. Rotfilter in die flache Tasche unter dem Fenster legen, OLED mit dem Glas nach oben darauf in den Rahmen drücken (Pins zur offenen Rahmenseite), mit zwei Punkten Heißkleber sichern.
-6. Taster in seinen Halter unter dem Deckel kleben, Stößel durch das Loch (sitzt 0,5 mm versenkt, damit er im Rucksack nicht gedrückt wird).
-7. Deckel: zuerst die Zunge an der Nase in den Schlitz schieben, dann absenken und mit den zwei M2-Schrauben festmachen.
+![Vorschau](gehaeuse/Vorschau.png)
+
+So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten die Ablage mit Lochrasterplatine + XIAO (USB-C in der Rückwand) und rechts daneben der Wippschalter. In der Mitte am Boden der Akku, darüber im Deckel der Taster. Vorn unter dem Display liegt das GY-87, ganz vorn an der Nase (Pfeilspitze), möglichst weit weg von Akku und Taster.
+
+1. **Einschmelzmuttern:** Die zwei M2-Muttern mit dem Lötkolben (ca. 220 °C) gerade in die zwei Säulen drücken, bis sie bündig sind.
+2. **Messinghülse:** von **unten** mit einem breiten Schlitzschraubendreher in das 8,3-mm-Loch eindrehen. Sie schneidet sich ihr Gewinde selbst. Bündig mit der Bodenfläche, ein Tropfen Sekundenkleber sichert sie. Darüber bleibt eine dünne Deckschicht, damit die 1/4"-Schraube nicht in die Elektronik sticht.
+3. **Lochrasterplatine** vorbereiten: Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO **flach** auf die Platine löten, die USB-C-Buchse bündig an der Kante. Die zwei 100-kΩ-Widerstände dazu.
+4. Platine in die Ablage hinten links legen (sie liegt am Rand auf, darunter ist Platz für Lötstellen). USB-C muss genau in der Öffnung sitzen. Mit zwei Punkten Heißkleber sichern.
+5. **Wippschalter** von außen in den Ausschnitt der Rückwand drücken, bis er einrastet. Plus vom Akku auf einen Anschluss, der Draht zu BAT+ auf den anderen.
+6. **Akku** in das Fach in der Mitte am Boden legen (zwischen die Rippen), mit Klebeband fixieren. Die Drähte laufen durch den Kanal nach hinten.
+7. **GY-87** vorn in den flachen Rahmen legen, Bauteilseite oben, das Befestigungsloch über den Kunststoff-Zapfen, die Pins zur Nase. Mit einem Punkt Heißkleber am Zapfen sichern. 4 Drähte (3.3V, GND, SCL, SDA) seitlich am Akku vorbei nach hinten. **Kein Metall** (keine Schraube) am Sensor!
+   - Schau auf den kleinen **X-Pfeil** auf der Sensorplatine. Zeigt er zur Nase, passt alles. Sonst in der Firmware die Zeile `const V3 GEH_X = v3(1, 0, 0);` ändern: X-Pfeil zeigt nach hinten → `v3(-1, 0, 0)`; Y-Pfeil zeigt zur Nase → `v3(0, 1, 0)`; Y-Pfeil nach hinten → `v3(0, -1, 0)`.
+   - Liegt das Loch auf der anderen Seite als der Zapfen, den Zapfen mit dem Seitenschneider abknipsen und den Sensor flach mit Klebeband festkleben.
+8. **Taster** von oben durch das 12,3-mm-Loch im Deckel stecken, von innen die Mutter (SW16) festziehen. Zwei Drähte (zu D3 und GND).
+9. **Display** mit dem Glas nach oben in den Deckel legen (der Deckel liegt dabei verkehrt herum vor dir): Die 4 Kunststoff-Zapfen gehen durch die 4 Löcher der Display-Platine, **die Pins zeigen nach hinten zum Taster**. Glas satt an den Deckel drücken, auf jeden Zapfen einen Punkt Heißkleber. 4 Drähte an die Pins löten (VCC, GND, SCL, SDA).
+10. **Antenne:** auf die Buchse stecken, die Klebeantenne innen an eine Seitenwand kleben (nicht unter das GY-87).
+11. Alle Drähte auf der Lochrasterplatine verbinden (siehe Schaltplan). Kurz einschalten und testen, bevor der Deckel zugeht.
+12. **Deckel schließen:** zuerst die Zunge an der Nase in den Schlitz schieben, dann hinten absenken und mit den zwei M2-Schrauben festmachen.
+13. **Schnellwechselplatte** unten in die Messinghülse schrauben und dranlassen.
+14. **Erst jetzt kalibrieren** (siehe „Einmalig kalibrieren“). Alles, was magnetisch ist (Taster, Schrauben, Akku), sitzt dann an seinem endgültigen Platz und wird herausgerechnet.
 
 ## Firmware
 
 Ordner `firmware/`: PlatformIO (`platformio.ini` + `src/main.cpp`) oder Arduino-IDE (`Ausrichthilfe/Ausrichthilfe.ino`, gleicher Code).
 
-Arduino-IDE: Board „ESP32C3 Dev Module“, „USB CDC On Boot: Enabled“. Bibliotheken über den Bibliotheksverwalter: **U8g2** (olikraus) und **Adafruit BNO08x** (die braucht es zum Kompilieren auch ohne BNO085).
+Arduino-IDE: Board „XIAO_ESP32C3“ (oder „ESP32C3 Dev Module“), „USB CDC On Boot: Enabled“. Bibliotheken über den Bibliotheksverwalter: **U8g2** (olikraus) und **Adafruit BNO08x** (die braucht es zum Kompilieren auch ohne BNO085).
+
+**Steht das Bild auf dem Kopf**, in der Zeile `U8G2_SH1107_128X128_F_HW_I2C u8g2(U8G2_R0, ...` das `U8G2_R0` durch `U8G2_R2` ersetzen (dreht um 180°).
 
 Display-Typ oben bei `OLED_TYP` wählen: 0 = 0,96" SSD1306, 1 = 1,3" SH1106, 2 = 1,5" SH1107 128x128 (voreingestellt, große Ziffern).
 
@@ -180,5 +187,5 @@ Genauigkeit realistisch: 1–2° im Azimut, ca. 0,3° in der Höhe. Das reicht, 
 ## Hinweise
 
 - Die Firmware ist **noch nicht auf echter Hardware getestet** und konnte hier nicht kompiliert werden (der Download der ESP32-Werkzeuge war gesperrt). Meldungen vom ersten Kompilieren bitte schicken, die behebe ich.
-- Neue GY-273 haben oft einen **QMC5883P** (Adresse 0x2C) statt QMC5883L/HMC5883L. Den kann die Firmware auch.
+- Auf manchen GY-87 sitzt ein **QMC5883L**-Klon statt HMC5883L. Die Firmware erkennt beide.
 - Gehäuse ändern: `ausrichthilfe_generator.py` (CadQuery) mit Ausgabeordner aufrufen, erzeugt STL + STEP.

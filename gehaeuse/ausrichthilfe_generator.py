@@ -1,26 +1,39 @@
-# Ausrichthilfe fuer MSM Nomad: Gehaeuse (PETG). Aufruf: python3 ausrichthilfe_generator.py <ausgabeordner>
-# Koordinaten: x = Laenge (0 = USB-Ende, +x = Pfeilspitze/"Nase" mit Sensor), y = Breite, z = Hoehe (0 = Unterseite). Masse in mm.
-import os, sys, math
+# Ausrichthilfe fuer MSM Nomad: Gehaeuse (PETG), Version 2 (XIAO ESP32C3, GY-87, 1,5"-OLED SH1107, K12-Taster, Wippschalter)
+# Aufruf: python3 ausrichthilfe_generator.py <ausgabeordner>
+# Koordinaten: x = Laenge (0 = USB-Ende/hinten, +x = Pfeilspitze/"Nase" mit Sensor), y = Breite, z = Hoehe (0 = Unterseite). Masse in mm.
+import os, sys
 import cadquery as cq
 
-L, W = 92.0, 44.0          # Aussenmasse
+L, W = 92.0, 40.0          # Aussenmasse
 WALL, FLOOR = 2.0, 2.0
 ZR = 22.0                  # Oberkante Unterteil = Unterseite Deckel
-TL = 2.0                   # Deckelstaerke
-SHELF_X, SHELF_Z = 31.0, 11.0          # Ablage fuer ESP32 + Lademodul (USB-Ende)
-NUT_X = 21.0                           # Mitte Stativgewinde
-USE_ADAPTER = True                     # True: Messing-Reduzierhuelse 3/8" -> 1/4" von unten eindrehen (schneidet ihr Gewinde in PETG)
-ADAPT_D = 8.3                          #       Kernloch fuer 3/8"-16
-NUT_SW = 11.3                          # False: 1/4"-20-Mutter (Messing, SW 11,1) von oben in Sechskanttasche
-SCREW_X, SCREW_Y = 33.5, 18.0          # zwei Deckelschrauben M2 (Messing/A2)
-OLED_X, OLED_Y = 52.5, -3.0            # Mitte OLED-Modul 27,3 x 27,8
-OLED_PX, OLED_PY = 27.3 + 0.6, 27.8 + 0.6
-WIN_X, WIN_Y = 25.0, 16.0              # Sichtfenster
-FILT_X, FILT_Y, FILT_T = 29.0, 20.0, 0.8   # Rotfilter (innen unter dem Deckel)
-BTN_X, BTN_Y = 52.5, 15.5              # Taster 6x6x5
-USB = [(-10.0, 13.6), (10.0, 14.2)]    # (y, z-Mitte): ESP32-C3 SuperMini, TP4056-USB-C
-SW_X, SW_Z = 44.0, 14.0                # Schiebeschalter-Schlitz in der Seitenwand y = -W/2
-SENS_X0 = 68.5                         # Sensor-Feld bis zur Nase
+TL = 2.0                   # Deckelstaerke  -> Gesamthoehe 24 mm
+RO = 2.5                   # Eckradius aussen (klein, damit der Schalterrahmen hinten plan aufliegt)
+YI = W / 2 - WALL          # Innenraum y = -YI..+YI (36 mm)
+
+# Hinten: massive Ablage mit Messing-Reduzierhuelse 3/8" -> 1/4" (von unten eingedreht) fuer die Schnellwechselplatte
+SHELF_X1, SHELF_Z = 27.5, 11.0
+NUT_X, ADAPT_D, ADAPT_TIEF = 21.0, 8.3, 9.2       # Huelse 9 mm lang, darueber 0,6 mm Deckschicht
+# Lochrasterplatine 23 x 20,5 (9 x 8 Loecher) mit XIAO ESP32C3 flach darauf, USB-C hinten an der Wand
+PB_X0, PB_X1, PB_Y0, PB_Y1 = WALL, WALL + 23.6, -YI, -YI + 21.0
+PB_T = 1.6
+USB_Y, USB_Z = (PB_Y0 + PB_Y1) / 2, SHELF_Z + PB_T + 0.2 + 1.0 + 1.6    # Mitte USB-C-Buchse des XIAO
+# Wippschalter KCD11 (Rahmen 15 x 10, Ausschnitt 13 x 8) in der Rueckwand, rechts neben dem USB-C
+SW_Y, SW_Z = 9.8, 15.5
+# Taster K12-TE (M12x1, Mutter SW16) im Deckel, ueber dem Akku
+BTN_X, BTN_D = 33.0, 12.3
+# Deckelschrauben M2 in Einschmelzmuttern (Bohrung 3,0, 6,5 tief)
+SCREW_X, SCREW_Y = 38.5, 15.0
+# Display GERUI 1,5" SH1107: Platine 34 x 47, Loecher 29 x 41,75, Glas 33,8 x 37,3 (5 mm ab Pin-Kante), Dicke 4,6
+D_X0 = 42.3                                  # Pin-Kante (hinten)
+D_L, D_W, D_T = 47.0, 34.0, 4.6
+VIS_X0, VIS_X1, VIS_Y = D_X0 + 5 + 2, D_X0 + 5 + 37.3 - 7.8, 33.8 / 2 - 3.5   # sichtbare Flaeche
+FILT_T, FILT_RAND = 0.7, 1.0                 # Rotfilter: oberste 0,7 mm des Deckels, 1 mm Rand unter dem Deckel verankert
+# Akku 33 x 19,3 x 5,7 unter Taster und Display
+AK_X0, AK_L, AK_W, AK_T = SHELF_X1 + 0.3, 33.0, 19.3, 5.7
+# GY-87 (21,8 x 17,3 x 1,2) vorne an der Nase, Pins vorne, Loch (3,5) hinten rechts
+GY_X0, GY_L, GY_W = 64.5, 22.2, 17.7
+GY_HOLE = (GY_X0 + 0.2 + 2.6, -GY_W / 2 + 0.2 + 2.6)
 
 def box(x0, y0, z0, x1, y1, z1):
     return cq.Workplane().box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
@@ -29,107 +42,128 @@ def cyl(x, y, z0, z1, r):
 def rbox(x0, y0, z0, x1, y1, z1, r):
     return (cq.Workplane().rect(x1 - x0, y1 - y0).extrude(z1 - z0).edges("|Z").fillet(r)
             .translate(((x0 + x1) / 2, (y0 + y1) / 2, z0)))
-
 def xslot(x0, x1, y, z, w, h, r):   # Durchbruch in x-Richtung, Ecken gerundet
     return cq.Workplane().box(x1 - x0, w, h).edges("|X").fillet(r).translate(((x0 + x1) / 2, y, z))
 
 def base():
-    b = rbox(0, -W/2, 0, L, W/2, ZR, 4.0)
+    b = rbox(0, -W/2, 0, L, W/2, ZR, RO)
     b = b.faces("<Z").edges().chamfer(0.5)
-    b = b.cut(rbox(WALL, -W/2 + WALL, FLOOR, L - WALL, W/2 - WALL, ZR + 1, 2.0))
-    # Ablage fuer die Platinen (massiv), mit Mutter-Tasche von oben
-    shelf = box(WALL - 0.01, -W/2 + WALL - 0.01, FLOOR - 0.01, SHELF_X, W/2 - WALL + 0.01, SHELF_Z)
-    b = b.union(shelf)
-    if USE_ADAPTER:
-        b = b.cut(cyl(NUT_X, 0, -1, SHELF_Z + 1, ADAPT_D / 2))
-        b = b.cut(cq.Workplane().circle(ADAPT_D / 2 + 0.6).workplane(offset=0.6).circle(ADAPT_D / 2).loft().translate((NUT_X, 0, 0)))  # Einfuehrfase
-    else:
-        nut = cq.Workplane().polygon(6, NUT_SW / math.cos(math.radians(30))).extrude(SHELF_Z).translate((NUT_X, 0, FLOOR))
-        b = b.cut(nut).cut(cyl(NUT_X, 0, -1, FLOOR + 1, 3.4))
-    # Kabelkanal in der Ablage zwischen den Platinen
-    b = b.cut(box(SHELF_X - 6, -1.5, SHELF_Z - 3, SHELF_X + 0.1, 1.5, SHELF_Z + 0.1))
-    # USB-C-Oeffnungen, Wand dort aussen auf 1,2 mm ausgeduennt (Stecker greift tief genug)
-    for (y, z) in USB:
-        b = b.cut(xslot(-1, WALL + 1, y, z, 10.0, 4.5, 1.5))
-        b = b.cut(xslot(-1, 0.8, y, z, 13.0, 7.5, 2.0))
-    # Schiebeschalter (SS12D00, Hebel 4 mm): Schlitz fuer den Hebelweg
-    b = b.cut(box(SW_X - 3.5, -W/2 - 1, SW_Z - 1.4, SW_X + 3.5, -W/2 + WALL + 1, SW_Z + 1.4))
-    # Schraubsaeulen fuer den Deckel
+    b = b.cut(rbox(WALL, -YI, FLOOR, L - WALL, YI, ZR + 1, 0.6))
+    # Ablage hinten (massiv) fuer Lochrasterplatine + Schalter, darin die Messinghuelse
+    b = b.union(box(WALL - 0.01, -YI - 0.01, FLOOR - 0.01, SHELF_X1, YI + 0.01, SHELF_Z))
+    b = b.cut(cyl(NUT_X, 0, -1, ADAPT_TIEF, ADAPT_D / 2))
+    b = b.cut(cq.Workplane().circle(ADAPT_D / 2 + 0.6).workplane(offset=0.6).circle(ADAPT_D / 2).loft().translate((NUT_X, 0, 0)))
+    # Platine liegt am Rand auf, innen 1,2 mm tiefer fuer Loetstellen und Draehte unten
+    b = b.cut(box(PB_X0 + 1.2, PB_Y0 + 1.2, SHELF_Z - 1.2, PB_X1 - 1.2, PB_Y1 - 1.2, SHELF_Z + 0.1))
+    # Kabelkanal von der Platine nach vorne (zu Akku, Display, Sensor)
+    b = b.cut(box(PB_X1 - 1.3, PB_Y0 + 3, SHELF_Z - 1.2, SHELF_X1 + 0.1, PB_Y1 - 3, SHELF_Z + 0.1))
+    # USB-C des XIAO: Oeffnung, Wand aussen auf 1,0 mm ausgeduennt (Stecker greift tief genug)
+    b = b.cut(xslot(-1, WALL + 1, USB_Y, USB_Z, 10.0, 5.0, 2.0))
+    b = b.cut(xslot(-1, 1.0, USB_Y, USB_Z, 13.0, 8.0, 2.5))
+    # Wippschalter: Ausschnitt 13,2 x 8,2, Wand dort auf 1,5 mm ausgeduennt (Rastnasen greifen)
+    b = b.cut(box(-1, SW_Y - 6.6, SW_Z - 4.1, WALL + 1, SW_Y + 6.6, SW_Z + 4.1))
+    b = b.cut(box(1.5, SW_Y - 7.5, SW_Z - 5.0, WALL + 0.01, min(SW_Y + 7.5, YI - 0.01), SW_Z + 5.0))
+    # Schraubsaeulen fuer Einschmelzmuttern M2 (Bohrung 3,0 x 6,5, oben kleine Einfuehrfase)
     for s in (-1, 1):
-        b = b.union(cyl(SCREW_X, s * SCREW_Y, FLOOR - 0.01, ZR, 2.75).intersect(box(0, -W/2 + 0.5, 0, L, W/2 - 0.5, ZR)))
-        b = b.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 12, ZR + 1, 0.8))
-    # Akku-Anschlag (Rippen) und Trennrippe zum Sensorfeld
-    b = b.union(box(SENS_X0 - 1.2, -W/2 + WALL - 0.01, FLOOR - 0.01, SENS_X0, -4, FLOOR + 4))
-    b = b.union(box(SENS_X0 - 1.2, 4, FLOOR - 0.01, SENS_X0, W/2 - WALL + 0.01, FLOOR + 4))
-    # Sensor-Auflage: plane Flaeche 0,6 mm hoch (Sensor muss satt und flach liegen)
-    b = b.union(box(SENS_X0 + 1, -W/2 + WALL + 1, FLOOR - 0.01, L - WALL - 1, W/2 - WALL - 1, FLOOR + 0.6))
+        b = b.union(cyl(SCREW_X, s * SCREW_Y, FLOOR - 0.01, ZR, 3.0).intersect(box(0, -W/2 + 0.5, 0, L, W/2 - 0.5, ZR)))
+        b = b.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 6.5, ZR + 1, 1.5))
+        b = b.cut(cq.Workplane().circle(1.5).workplane(offset=0.41).circle(1.9).loft().translate((SCREW_X, s * SCREW_Y, ZR - 0.4)))
+    # Akku-Fach: seitliche Rippen und vorderer Anschlag (2 mm hoch)
+    ay = AK_W / 2 + 0.3
+    b = b.union(box(AK_X0 + 3, ay, FLOOR - 0.01, AK_X0 + AK_L - 3, ay + 1.2, FLOOR + 2.0))
+    b = b.union(box(AK_X0 + 3, -ay - 1.2, FLOOR - 0.01, AK_X0 + AK_L - 3, -ay, FLOOR + 2.0))
+    b = b.union(box(AK_X0 + AK_L + 0.4, -6, FLOOR - 0.01, AK_X0 + AK_L + 1.6, 6, FLOOR + 2.0))
+    # GY-87: Rahmen 1,6 mm hoch, vorne offen fuer die Draehte, Zapfen im Befestigungsloch (kein Metall!)
+    gx1, gy = GY_X0 + GY_L, GY_W / 2
+    rim = box(GY_X0 - 1.2, -gy - 1.2, FLOOR - 0.01, gx1 + 1.2, gy + 1.2, FLOOR + 1.6).cut(box(GY_X0, -gy, FLOOR - 1, gx1, gy, FLOOR + 2))
+    rim = rim.cut(box(gx1 - 0.1, -gy + 2, FLOOR - 1, gx1 + 2, gy - 2, FLOOR + 2))
+    b = b.union(rim)
+    b = b.union(cyl(GY_HOLE[0], GY_HOLE[1], FLOOR - 0.01, FLOOR + 2.0, 1.55))
     # Schlitz fuer die Deckelzunge an der Nase
     b = b.cut(box(L - WALL - 0.01, -10.3, ZR - 1.9, L - WALL + 1.0, 10.3, ZR - 0.4))
     return b
 
+def filter_body():   # rotes transluzentes PETG, sitzt in der Deckel-Oberseite (gemeinsam mit dem Deckel drucken)
+    m = FILT_RAND
+    return rbox(VIS_X0 - 0.3 - m, -VIS_Y - 0.3 - m, ZR + TL - FILT_T, VIS_X1 + 0.3 + m, VIS_Y + 0.3 + m, ZR + TL, 1.5)
+
 def lid():
-    t = rbox(0, -W/2, ZR, L, W/2, ZR + TL, 4.0)
-    # Zentrierrand innen
+    t = rbox(0, -W/2, ZR, L, W/2, ZR + TL, RO)
     g = 0.25
-    lip = rbox(WALL + g, -W/2 + WALL + g, ZR - 2.0, L - WALL - g, W/2 - WALL - g, ZR + 0.01, 2.0 - g)
-    lip = lip.cut(rbox(WALL + g + 1.2, -W/2 + WALL + g + 1.2, ZR - 2.1, L - WALL - g - 1.2, W/2 - WALL - g - 1.2, ZR + 0.1, 0.8))
+    # Zentrierrand nur hinten (vorne fuellt das Display die Breite), offen zur Display-Seite
+    lip = box(WALL + g, -YI + g, ZR - 2.0, D_X0 - 0.8, YI - g, ZR + 0.01)
+    lip = lip.cut(box(WALL + g + 1.2, -YI + g + 1.2, ZR - 2.1, D_X0, YI - g - 1.2, ZR + 0.1))
     for s in (-1, 1):
-        lip = lip.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 3, ZR + 0.1, 3.2))
+        lip = lip.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 3, ZR + 0.1, 3.4))
     t = t.union(lip)
     # Zunge an der Nase (greift in den Schlitz im Unterteil)
-    t = t.union(box(L - WALL - g - 0.6, -9.8, ZR - 1.7, L - WALL + 0.8, 9.8, ZR - 0.6))
-    # Schraubloecher
+    t = t.union(box(L - WALL - 0.5, -9.8, ZR - 1.7, L - WALL - 0.05, 9.8, ZR + 0.01))
+    t = t.union(box(L - WALL - 0.5, -9.8, ZR - 1.7, L - WALL + 0.8, 9.8, ZR - 0.6))
+    # Schraubloecher M2 mit Senkung fuer den Kopf
     for s in (-1, 1):
-        t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 1, ZR + TL + 1, 1.2))
-        t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR + TL - 1.0, ZR + TL + 1, 2.2))
-    # Display: Fenster, Rotfilter-Tasche innen, Rahmen fuer die Platine (Seite mit den Pins offen)
-    t = t.cut(rbox(OLED_X - WIN_X/2, OLED_Y - WIN_Y/2, ZR - 1, OLED_X + WIN_X/2, OLED_Y + WIN_Y/2, ZR + TL + 1, 1.0))
-    t = t.cut(box(OLED_X - FILT_X/2, OLED_Y - FILT_Y/2, ZR - 0.01, OLED_X + FILT_X/2, OLED_Y + FILT_Y/2, ZR + FILT_T))
-    fx0, fx1 = OLED_X - OLED_PX/2, OLED_X + OLED_PX/2
-    fy0, fy1 = OLED_Y - OLED_PY/2, OLED_Y + OLED_PY/2
-    fr = box(fx0 - 1.2, fy0 - 1.2, ZR - 3.0, fx1 + 1.2, fy1 + 1.2, ZR + 0.01).cut(box(fx0, fy0, ZR - 3.1, fx1, fy1, ZR + 0.1))
-    fr = fr.cut(box(fx0 + 3, fy1 - 0.5, ZR - 3.1, fx1 - 3, fy1 + 1.5, ZR + 0.1))   # Pins/Kabel
-    t = t.union(fr)
-    # Taster 6x6x5: Halter innen, Stoessel 0,5 mm versenkt
-    t = t.cut(cyl(BTN_X, BTN_Y, ZR - 1, ZR + TL + 1, 2.1))
-    cr = box(BTN_X - 4.3, BTN_Y - 4.3, ZR - 3.0, BTN_X + 4.3, BTN_Y + 4.3, ZR + 0.01).cut(box(BTN_X - 3.15, BTN_Y - 3.15, ZR - 3.1, BTN_X + 3.15, BTN_Y + 3.15, ZR + 0.1))
-    cr = cr.cut(box(BTN_X - 4.4, BTN_Y - 2.0, ZR - 3.1, BTN_X + 4.4, BTN_Y + 2.0, ZR - 1.0))   # Beinchen
-    cr = cr.intersect(box(0, -W/2 + WALL + g + 0.01, ZR - 4, L, W/2 - WALL - g - 0.01, ZR + 1))
-    t = t.union(cr)
-    # Pfeil zur Nase (graviert, 0,6 mm) = Richtung "Achse" bzw. Sensor-X
-    arrow = (cq.Workplane().polyline([(70, -2.2), (80, -2.2), (80, -6), (89, 0), (80, 6), (80, 2.2), (70, 2.2)]).close()
+        t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 1, ZR + TL + 1, 1.15))
+        t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR + TL - 1.1, ZR + TL + 1, 2.1))
+    # Taster K12 (M12x1)
+    t = t.cut(cyl(BTN_X, 0, ZR - 1, ZR + TL + 1, BTN_D / 2))
+    # Display-Fenster (sichtbare Flaeche + 0,3) und Tasche fuer den Rotfilter oben
+    t = t.cut(rbox(VIS_X0 - 0.3, -VIS_Y - 0.3, ZR - 1, VIS_X1 + 0.3, VIS_Y + 0.3, ZR + TL + 1, 1.0))
+    t = t.cut(filter_body())
+    # Zapfen durch die 4 Display-Loecher (Platine mit Heisskleber an den Zapfen sichern)
+    for dx in (2.625, 2.625 + 41.75):
+        for dy in (-14.5, 14.5):
+            t = t.union(cyl(D_X0 + dx, dy, ZR - 4.2, ZR + 0.01, 1.0))
+    # Pfeil zur Nase (graviert 0,6 mm) = Messachse
+    arrow = (cq.Workplane().polyline([(80, -1.6), (84.5, -1.6), (84.5, -4.5), (90, 0), (84.5, 4.5), (84.5, 1.6), (80, 1.6)]).close()
              .extrude(1.0).translate((0, 0, ZR + TL - 0.6)))
     t = t.cut(arrow)
     return t
 
-def red_filter():
-    return box(OLED_X - FILT_X/2 + 0.15, OLED_Y - FILT_Y/2 + 0.15, ZR, OLED_X + FILT_X/2 - 0.15, OLED_Y + FILT_Y/2 - 0.15, ZR + FILT_T - 0.05)
-
 def dummies():   # nur fuer die Zusammenbau-Ansicht
     d = {}
-    d["ESP32-C3"] = box(2.3, -19, SHELF_Z, 24.8, -1, SHELF_Z + 1.0).union(box(2.0, -14.5, SHELF_Z + 1.0, 9.3, -5.5, SHELF_Z + 4.2))
-    d["TP4056"] = box(2.3, 1.5, SHELF_Z, 30.3, 18.5, SHELF_Z + 1.6).union(box(2.0, 5.5, SHELF_Z + 1.6, 9.3, 14.5, SHELF_Z + 4.8))
-    d["Akku_503035"] = box(31.6, -15, FLOOR, 66.6, 15, FLOOR + 5.2)
-    d["GY-521"] = box(SENS_X0 + 0.8, -18.6, FLOOR + 0.6, SENS_X0 + 21.1, -3, FLOOR + 2.2)
-    d["GY-273"] = box(SENS_X0 + 1.5, 1, FLOOR + 0.6, SENS_X0 + 19.5, 14.6, FLOOR + 2.2)
-    d["OLED"] = box(OLED_X - 13.65, OLED_Y - 13.9, ZR - 3.7, OLED_X + 13.65, OLED_Y + 13.9, ZR - 2.2).union(
-                box(OLED_X - 13.3, OLED_Y - 9.5, ZR - 2.2, OLED_X + 13.3, OLED_Y + 7.0, ZR + FILT_T - FILT_T))
-    d["Taster"] = box(BTN_X - 3, BTN_Y - 3, ZR - 3.5, BTN_X + 3, BTN_Y + 3, ZR).union(cyl(BTN_X, BTN_Y, ZR, ZR + 1.5, 1.75))
-    d["Schalter"] = box(SW_X - 4.3, -W/2 + WALL, SW_Z - 1.8, SW_X + 4.3, -W/2 + WALL + 3.6, SW_Z + 1.8)
-    d["Adapter_3-8_auf_1-4"] = cyl(NUT_X, 0, 0, 9.0, 4.75).cut(cyl(NUT_X, 0, -1, 10, 3.2))
+    z = SHELF_Z
+    d["Lochraster"] = box(PB_X0 + 0.2, PB_Y0 + 0.2, z, PB_X0 + 23.2, PB_Y0 + 20.7, z + PB_T)
+    xy0 = (PB_Y0 + PB_Y1) / 2 - 8.75
+    d["XIAO_ESP32C3"] = box(WALL + 0.6, xy0, z + PB_T + 0.2, WALL + 21.6, xy0 + 17.5, z + PB_T + 1.2).union(
+        box(WALL + 0.2, USB_Y - 4.5, USB_Z - 1.6, WALL + 7.2, USB_Y + 4.5, USB_Z + 1.6))
+    d["Wippschalter"] = box(WALL, SW_Y - 6.5, SW_Z - 4.0, WALL + 15, SW_Y + 6.5, SW_Z + 4.0).union(
+        box(-2.5, SW_Y - 7.5, SW_Z - 5.0, 0, SW_Y + 7.5, SW_Z + 5.0))
+    d["Akku"] = box(AK_X0, -AK_W / 2, FLOOR, AK_X0 + AK_L, AK_W / 2, FLOOR + AK_T)
+    d["Taster_K12"] = cyl(BTN_X, 0, ZR + TL - 12.6, ZR + TL + 2.5, 6.0).union(
+        cq.Workplane().polygon(6, 18.5).extrude(2.5).translate((BTN_X, 0, ZR - 2.5)))
+    d["Display"] = box(D_X0, -D_W / 2, ZR - D_T, D_X0 + D_L, D_W / 2, ZR - 1.8).union(
+        box(D_X0 + 5, -16.9, ZR - 1.8, D_X0 + 42.3, 16.9, ZR))
+    for dx in (2.625, 2.625 + 41.75):
+        for dy in (-14.5, 14.5):
+            d["Display"] = d["Display"].cut(cyl(D_X0 + dx, dy, 0, 30, 1.5))
+    d["GY-87"] = box(GY_X0 + 0.2, -8.65, FLOOR, GY_X0 + 22.0, 8.65, FLOOR + 1.2).cut(cyl(GY_HOLE[0], GY_HOLE[1], 0, 9, 1.75))
+    d["Huelse_3-8_auf_1-4"] = cyl(NUT_X, 0, 0, 9.0, 4.75).cut(cyl(NUT_X, 0, -1, 10, 3.2))
     d["Schnellwechselplatte"] = box(NUT_X - 19.1, -19.9, -10.0, NUT_X + 19.1, 19.9, 0).union(cyl(NUT_X, 0, -2, 8.5, 3.15))
     return d
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     os.makedirs(out, exist_ok=True)
-    parts = {"1_Gehaeuse_PETG": base(), "2_Deckel_PETG": lid(), "3_Rotfilter_rot-transparent": red_filter()}
+    parts = {"1_Gehaeuse_PETG": base(), "2_Deckel_PETG": lid(), "2b_Deckel_Rotfilter_rot-transparent": filter_body()}
     for n, p in parts.items():
         cq.exporters.export(p, os.path.join(out, n + ".step"))
         cq.exporters.export(p, os.path.join(out, n + ".stl"), tolerance=0.02, angularTolerance=0.1)
-        print(n, "Volumen %.1f cm3" % (p.val().Volume() / 1000))
+        print(n, "Volumen %.2f cm3" % (p.val().Volume() / 1000))
     asm = cq.Assembly()
-    cols = {"1_Gehaeuse_PETG": "gray", "2_Deckel_PETG": "orange", "3_Rotfilter_rot-transparent": "red"}
+    cols = {"1_Gehaeuse_PETG": "gray", "2_Deckel_PETG": "orange", "2b_Deckel_Rotfilter_rot-transparent": "red"}
     for n, p in parts.items(): asm.add(p, name=n, color=cq.Color(cols[n]))
-    for n, p in dummies().items(): asm.add(p, name=n, color=cq.Color("green"))
+    dm = dummies()
+    for n, p in dm.items(): asm.add(p, name=n, color=cq.Color("green"))
     asm.save(os.path.join(out, "0_Zusammenbau.step"))
+    if "--pruefen" in sys.argv:   # Kollisionspruefung (nur Info)
+        teile = dict(parts); teile.update(dm)
+        namen = list(teile)
+        for i in range(len(namen)):
+            for j in range(i + 1, len(namen)):
+                a, b2 = namen[i], namen[j]
+                if {a, b2} <= {"Huelse_3-8_auf_1-4", "Schnellwechselplatte", "1_Gehaeuse_PETG"}: continue
+                if {a, b2} == {"Taster_K12", "2_Deckel_PETG"}: continue
+                try:
+                    v = teile[a].intersect(teile[b2]).val().Volume()
+                except Exception:
+                    continue
+                if v > 0.5: print("Ueberschneidung %s / %s: %.1f mm3" % (a, b2, v))
