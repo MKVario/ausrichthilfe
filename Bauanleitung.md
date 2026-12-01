@@ -35,7 +35,7 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 | **GY-87** (HW-290): MPU6050 + Kompass + BMP180 | Neigung, Kompass, Temperatur/Luftdruck |
 | Display 1,5" SH1107 128x128 (GERUI), 4 Pins | wird durch den eingedruckten Filter rot |
 | LiPo 1S 300 mAh, 33 x 19,3 x 5,7 mm | reicht für mehrere Nächte |
-| Wippschalter (KCD11-Bauform, Rahmen 15 x 10) | Ein/Aus, in der Rückwand |
+| Wippschalter, Rahmen 21 x 14,8 mm, Körper 19,8 x 14,1 mm, ca. 12,7 mm tief | Ein/Aus, in der rechten Seitenwand hinten |
 | USB-C-Einbaubuchse rund (10,6 mm, 2 Flächen 9,4 mm), Mutter 15,5 mm, 2 Drähte | Laden, in der Rückwand |
 | Taster **K12-TE** Edelstahl (M12) | Bedienung, im Deckel hinten |
 | Lochrasterplatine 2,54 mm, 1,6 mm dick, **9 x 8 Löcher** (ca. 23 x 20,5 mm) | Träger für den XIAO und die Widerstände |
@@ -88,13 +88,13 @@ Der Filter ist ein eigener Körper, der genau in die Tasche über dem Display-Fe
 
 ![Vorschau](gehaeuse/Vorschau.png)
 
-So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Einbaubuchse, darüber auf zwei Leisten die Lochrasterplatine mit dem XIAO, rechts in der Rückwand der Wippschalter. Darunter steckt die Messinghülse. In der Mitte am Boden der Akku, darüber im Deckel der Taster. Vorn unter dem Display liegt das GY-87, ganz vorn an der Nase (Pfeilspitze), möglichst weit weg von Akku und Taster.
+So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Einbaubuchse, darüber auf zwei Leisten die Lochrasterplatine mit dem XIAO, rechts in der Seitenwand der Wippschalter. Darunter steckt die Messinghülse. In der Mitte am Boden der Akku, darüber im Deckel der Taster. Vorn unter dem Display liegt das GY-87, ganz vorn an der Nase (Pfeilspitze), möglichst weit weg von Akku und Taster.
 
 1. **Einschmelzmuttern:** Die zwei M2-Muttern mit dem Lötkolben (ca. 220 °C) gerade in die zwei Säulen drücken, bis sie bündig sind.
 2. **Messinghülse:** von **unten** mit einem breiten Schlitzschraubendreher in das 8,3-mm-Loch eindrehen. Sie schneidet sich ihr Gewinde selbst. Bündig mit der Bodenfläche, ein Tropfen Sekundenkleber sichert sie. Darüber bleibt eine dünne Deckschicht, damit die 1/4"-Schraube nicht in die Elektronik sticht.
 3. **USB-C-Einbaubuchse** von außen in das runde Loch hinten links stecken (die zwei Flächen oben und unten), innen die Mutter aufdrehen und festziehen. Die Kabel zeigen nach vorn und kommen durch den Schlitz nach oben.
 4. **Lochrasterplatine** vorbereiten: Firmware zuerst über den USB-C am XIAO aufspielen und kurz testen. Dann die Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO **flach** auf die Platine löten, die zwei 100-kΩ-Widerstände dazu. Platine auf die zwei Leisten über der USB-Buchse legen (der XIAO-USB-Anschluss zeigt nach hinten, wird aber nicht mehr gebraucht) und mit zwei Punkten Heißkleber sichern.
-5. **Wippschalter** von außen in den Ausschnitt der Rückwand drücken, bis er einrastet. Plus vom Akku auf einen Anschluss, der Draht zu BAT+ auf den anderen.
+5. **Wippschalter** von außen in den Ausschnitt der rechten Seitenwand (hinten) drücken, bis er einrastet. Die Wand ist dort innen auf 1,5 mm ausgedünnt, damit die Rastnasen greifen. Sitzt er zu stramm, das Loch innen mit einer Feile leicht nacharbeiten. Sitzt er locker, ein Tropfen Heißkleber innen. Plus vom Akku auf einen Anschluss, der Draht zu BAT+ auf den anderen.
 6. **Akku** in das Fach in der Mitte am Boden legen (zwischen die Rippen), mit Klebeband fixieren. Die Drähte laufen durch den Kanal nach hinten.
 7. **GY-87** vorn in den flachen Rahmen legen, Bauteilseite oben, das Befestigungsloch über den Kunststoff-Zapfen, die Pins zur Nase. Mit einem Punkt Heißkleber am Zapfen sichern. 4 Drähte (3.3V, GND, SCL, SDA) seitlich am Akku vorbei nach hinten. **Kein Metall** (keine Schraube) am Sensor!
    - Schau auf den kleinen **X-Pfeil** auf der Sensorplatine. Zeigt er zur Nase, passt alles. Sonst in der Firmware die Zeile `const V3 GEH_X = v3(1, 0, 0);` ändern: X-Pfeil zeigt nach hinten → `v3(-1, 0, 0)`; Y-Pfeil zeigt zur Nase → `v3(0, 1, 0)`; Y-Pfeil nach hinten → `v3(0, -1, 0)`.
