@@ -225,6 +225,8 @@ void initSensors() {
     wr(0x2C, 0x0A, 0xCF);   // Dauerbetrieb, 200 Hz, Filter
   }
   }
+  // Bypass wieder aus: mit Bypass an ist das Display am Bus nicht mehr erreichbar (GY-87 + GME128128)
+  if (haveMpu) wr(mpuAddr, 0x37, 0x00);
 }
 
 void readSensors() {
@@ -249,6 +251,8 @@ void readSensors() {
     rawAcc = v3((int16_t)(b[0] << 8 | b[1]), (int16_t)(b[2] << 8 | b[3]), (int16_t)(b[4] << 8 | b[5])) * (1.0f / 16384.0f);
     newAcc = true;
   }
+  bool bypass = haveMpu && magTyp != MAG_NONE;
+  if (bypass) wr(mpuAddr, 0x37, 0x02);   // Bypass nur kurz fuer die Kompass-Messung an
   switch (magTyp) {
     case MAG_QMC5883L:
       if (rd(0x0D, 0x00, b, 6))
@@ -264,6 +268,7 @@ void readSensors() {
       break;
     default: break;
   }
+  if (bypass) wr(mpuAddr, 0x37, 0x00);   // und gleich wieder aus, sonst ist das Display weg
 }
 
 
@@ -1013,6 +1018,8 @@ void setup() {
   pinMode(PIN_BTN, INPUT_PULLUP);
   analogSetPinAttenuation(PIN_VBAT, ADC_11db);
   Serial.begin(115200);
+  Wire.begin(PIN_SDA, PIN_SCL);
+  wr(0x68, 0x37, 0x00); wr(0x69, 0x37, 0x00);   // MPU-Bypass aus (bleibt sonst nach Neustart an und blockiert das Display)
   u8g2.setBusClock(400000);
   u8g2.begin();
 #if OLED_TYP == 2
