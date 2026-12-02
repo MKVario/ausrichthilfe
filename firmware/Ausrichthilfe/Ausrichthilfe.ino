@@ -142,7 +142,7 @@ struct Cal {
 };
 const uint32_t CAL_MAGIC = 0xA11C0DE3;
 Cal cal;
-enum { SCR_LIBELLE, SCR_PLATTE, SCR_ACHSE, SCR_ZIEL, SCR_INFO, SCR_N };
+enum { SCR_LIBELLE, SCR_PLATTE, SCR_ACHSE, SCR_KOMPASS, SCR_ZIEL, SCR_INFO, SCR_N };
 uint8_t ortIdx = 0, kontrast = 1, screen = SCR_LIBELLE, zielIdx = 0;
 bool zeitOk = false;   // Uhrzeit vom Handy erhalten (geht beim Ausschalten verloren)
 
@@ -699,6 +699,64 @@ void drawMain() {
   u8g2.sendBuffer();
 }
 
+// KOMPASS: Richtung der Pfeilspitze (geografisch, Missweisung eingerechnet) + Kompassrose.
+// Die Rose dreht sich: oben = Pfeilspitze. Der Himmelspol (Sueden auf der Suedhalbkugel, sonst Norden) ist als Dreieck markiert.
+void drawKompass() {
+  const Ort &o = ORTE[ortIdx];
+  Meas m = measure(false);
+  bool sued = o.lat < 0;
+  float pol = sued ? 180.0f : 0.0f;
+  char s[32];
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_5x8_tf);
+  if (!(cal.flags & 1)) snprintf(s, sizeof(s), "KOMPASS  Kal. fehlt!"); else snprintf(s, sizeof(s), "KOMPASS  %s", o.name);
+  u8g2.drawUTF8(0, 7, s);
+  if (!m.ok) {
+    u8g2.setFont(u8g2_font_6x10_tf);
+    u8g2.drawUTF8(0, 40, "keine Richtung:");
+    u8g2.drawUTF8(0, 54, "Gerät flacher halten");
+    u8g2.sendBuffer(); return;
+  }
+  float az = fmodf(m.az + 360.0f, 360.0f);
+  static const char *R8[] = {"N", "NO", "O", "SO", "S", "SW", "W", "NW"};
+  const char *rl = R8[(int)((az + 22.5f) / 45.0f) % 8];
+  int top = BIG ? 46 : 30;
+  u8g2.setFont(BIG ? u8g2_font_logisoso32_tr : u8g2_font_logisoso20_tr);
+  snprintf(s, sizeof(s), "%.0f", az);
+  int w = u8g2.drawUTF8(0, top, s);
+  drawDeg(w + 4, top - (BIG ? 30 : 18));
+  u8g2.drawUTF8(127 - u8g2.getUTF8Width(rl), top, rl);
+  // Rose
+  int R = BIG ? 32 : 14, cx = BIG ? 64 : 112, cy = BIG ? 88 : 47;
+  u8g2.drawCircle(cx, cy, R);
+  u8g2.drawTriangle(cx - 4, cy - R - 6, cx + 4, cy - R - 6, cx, cy - R + 1);   // Marke oben = Pfeilspitze
+  u8g2.setFont(u8g2_font_5x8_tf);
+  static const char *R4[] = {"N", "O", "S", "W"};
+  for (int i = 0; i < 8; i++) {
+    float a = (i * 45.0f - az) * 0.01745329f;
+    float sx = sinf(a), sy = -cosf(a);
+    int r0 = i % 2 ? R - 3 : R - 6;
+    u8g2.drawLine(cx + (int)(sx * r0), cy + (int)(sy * r0), cx + (int)(sx * R), cy + (int)(sy * R));
+    if (BIG && i % 2 == 0) {
+      const char *t = R4[i / 2];
+      int tx = cx + (int)(sx * (R - 13)) - u8g2.getUTF8Width(t) / 2, ty = cy + (int)(sy * (R - 13)) + 4;
+      u8g2.drawUTF8(tx, ty, t);
+    }
+  }
+  { // Himmelspol als gefuelltes Dreieck aussen
+    float a = (pol - az) * 0.01745329f, sx = sinf(a), sy = -cosf(a), qx = cosf(a), qy = sinf(a);
+    int px = cx + (int)(sx * (R - 1)), py = cy + (int)(sy * (R - 1));
+    int bx = cx + (int)(sx * (R - 10)), by = cy + (int)(sy * (R - 10));
+    u8g2.drawTriangle(px, py, bx + (int)(qx * 5), by + (int)(qy * 5), bx - (int)(qx * 5), by - (int)(qy * 5));
+  }
+  if (BIG) {
+    // unten links/rechts in den freien Ecken neben der Rose
+    snprintf(s, sizeof(s), "Pol %s", sued ? "Süd" : "Nord"); u8g2.drawUTF8(0, 127, s);
+    snprintf(s, sizeof(s), "%+.0f°", wrap180(pol - az));    u8g2.drawUTF8(127 - u8g2.getUTF8Width(s), 127, s);
+  }
+  u8g2.sendBuffer();
+}
+
 // ZIEL: Pfeilspitze des Gehaeuses (Modus ACHSE) auf ein Objekt richten, z. B. Geraet parallel zum Objektiv halten
 void drawZiel() {
   const Ort &o = ORTE[ortIdx];
@@ -1062,7 +1120,7 @@ uint32_t lastDraw = 0, lastRead = 0, lastBle = 0;
 void loop() {
   if (millis() - lastRead >= 20) { lastRead = millis(); filterStep(); }
   int e = btnEvent();
-  if (e == 1) screen = (screen + 1) % SCR_N;   // LIBELLE, PLATTE, ACHSE, ZIEL, INFO
+  if (e == 1) screen = (screen + 1) % SCR_N;   // LIBELLE, PLATTE, ACHSE, KOMPASS, ZIEL, INFO
   if (e == 2) { menu(); lastDraw = 0; }
   bleHandle();
   bmpSchritt();
@@ -1071,6 +1129,7 @@ void loop() {
     lastDraw = millis();
     if (screen == SCR_LIBELLE) drawLibelle();
     else if (screen == SCR_PLATTE || screen == SCR_ACHSE) drawMain();
+    else if (screen == SCR_KOMPASS) drawKompass();
     else if (screen == SCR_ZIEL) drawZiel();
     else drawInfo();
     // Debug fuer den seriellen Monitor
