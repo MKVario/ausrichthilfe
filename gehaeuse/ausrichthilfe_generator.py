@@ -35,14 +35,17 @@ SCREW_X, SCREW_Y = 41.5, 13.6   # etwas nach innen, damit die Antenne links an d
 D_X0 = 45.3                                  # Pin-Kante (hinten)
 D_L, D_W, D_T = 47.0, 34.0, 4.6
 VIS_X0, VIS_X1, VIS_Y = D_X0 + 5 + 2, D_X0 + 5 + 37.3 - 7.8, 33.8 / 2 - 3.5   # sichtbare Flaeche
-FILT_T, FILT_RAND = 0.7, 1.0                 # Rotfilter: oberste 0,7 mm des Deckels, 1 mm Rand unter dem Deckel verankert
+FILT_T, FILT_RAND = 0.4, 1.0                 # Rotfilter: oberste 0,4 mm des Deckels, 1 mm breiter als das Fenster
+D_UP = TL - FILT_T                           # Display sitzt 1,6 mm hoeher in einer Glas-Tasche im Deckel: Glas liegt direkt am Rotfilter an
+GLAS_X0, GLAS_X1, GLAS_Y = D_X0 + 5, D_X0 + 5 + 37.3, 33.8 / 2
 # Klebeantenne 40 x 20 an der linken Seitenwand (y = -W/2), zwischen Platine und Sensor
 ANT_X0 = 30.0
 # Akku 33 x 19,3 x 5,7 unter Taster und Display
 AK_X0, AK_L, AK_W, AK_T = SHELF_X1 + 0.3, 33.0, 19.3, 5.7
-# GY-87 (21,8 x 17,3 x 1,2) vorne an der Nase, Pins vorne, Loch (3,5) hinten rechts
+# GY-87 (21,8 x 17,3 x 1,2) vorne an der Nase. Lange Kante mit der Pinleiste auf der +y-Seite,
+# Befestigungsloch (3,5) vorne auf der -y-Seite, Y-Pfeil der Platine zeigt zur Nase (Firmware GEH_X = 0,1,0)
 GY_X0, GY_L, GY_W = 67.5, 22.2, 17.7
-GY_HOLE = (GY_X0 + 0.2 + 2.6, -GY_W / 2 + 0.2 + 2.6)
+GY_HOLE = (GY_X0 + GY_L - 0.2 - 2.6, -GY_W / 2 + 0.2 + 2.6)
 
 def box(x0, y0, z0, x1, y1, z1):
     return cq.Workplane().box(x1 - x0, y1 - y0, z1 - z0, centered=False).translate((x0, y0, z0))
@@ -88,10 +91,10 @@ def base():
     b = b.union(box(AK_X0 + 3, ay, FLOOR - 0.01, AK_X0 + AK_L - 3, ay + 1.2, FLOOR + 2.0))
     b = b.union(box(AK_X0 + 3, -ay - 1.2, FLOOR - 0.01, AK_X0 + AK_L - 3, -ay, FLOOR + 2.0))
     b = b.union(box(AK_X0 + AK_L + 0.4, -6, FLOOR - 0.01, AK_X0 + AK_L + 1.6, 6, FLOOR + 2.0))
-    # GY-87: Rahmen 1,6 mm hoch, vorne offen fuer die Draehte, Zapfen im Befestigungsloch (kein Metall!)
+    # GY-87: Rahmen 1,6 mm hoch, auf der Pin-Seite (+y) offen fuer die Draehte, Zapfen im Befestigungsloch (kein Metall!)
     gx1, gy = GY_X0 + GY_L, GY_W / 2
     rim = box(GY_X0 - 1.2, -gy - 1.2, FLOOR - 0.01, gx1 + 1.2, gy + 1.2, FLOOR + 1.6).cut(box(GY_X0, -gy, FLOOR - 1, gx1, gy, FLOOR + 2))
-    rim = rim.cut(box(gx1 - 0.1, -gy + 2, FLOOR - 1, gx1 + 2, gy - 2, FLOOR + 2))
+    rim = rim.cut(box(GY_X0 + 2, gy - 0.1, FLOOR - 1, gx1 - 2, gy + 2, FLOOR + 2))
     b = b.union(rim)
     b = b.union(cyl(GY_HOLE[0], GY_HOLE[1], FLOOR - 0.01, FLOOR + 2.0, 1.55))
     # Flache Tasche 40 x 20 fuer die Klebeantenne (U.FL) innen an der linken Seitenwand, 0,6 tief
@@ -123,15 +126,17 @@ def lid():
         t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR + TL - 1.1, ZR + TL + 1, 2.1))
     # Taster K12 (M12x1)
     t = t.cut(cyl(BTN_X, 0, ZR - 1, ZR + TL + 1, BTN_D / 2))
-    # Display-Fenster (sichtbare Flaeche + 0,3) und Tasche fuer den Rotfilter oben
-    t = t.cut(rbox(VIS_X0 - 0.3, -VIS_Y - 0.3, ZR - 1, VIS_X1 + 0.3, VIS_Y + 0.3, ZR + TL + 1, 1.0))
+    # Glas-Tasche (Glas + 0,3) von unten bis 0,4 mm unter die Oberseite: Glas liegt direkt am Rotfilter an
+    t = t.cut(box(GLAS_X0 - 0.3, -GLAS_Y - 0.3, ZR - 1, GLAS_X1 + 0.3, GLAS_Y + 0.3, ZR + TL - FILT_T))
+    # Rotfilter (0,4 mm) oben im Fenster
     t = t.cut(filter_body())
     # Zapfen durch die 4 Display-Loecher (Platine mit Heisskleber an den Zapfen sichern)
     for dx in (2.625, 2.625 + 41.75):
         for dy in (-14.5, 14.5):
-            t = t.union(cyl(D_X0 + dx, dy, ZR - 4.2, ZR + 0.01, 1.0))
+            t = t.union(cyl(D_X0 + dx, dy, ZR + D_UP - 4.2, ZR + 0.01, 1.0))
     # Pfeil zur Nase (graviert 0,6 mm) = Messachse
-    arrow = (cq.Workplane().polyline([(83, -1.6), (87.5, -1.6), (87.5, -4.5), (93, 0), (87.5, 4.5), (87.5, 1.6), (83, 1.6)]).close()
+    # (liegt hinter der Glas-Tasche, dort ist der Deckel voll 2 mm dick)
+    arrow = (cq.Workplane().polyline([(88.6, -1.3), (90.6, -1.3), (90.6, -3.4), (93.8, 0), (90.6, 3.4), (90.6, 1.3), (88.6, 1.3)]).close()
              .extrude(1.0).translate((0, 0, ZR + TL - 0.6)))
     t = t.cut(arrow)
     return t
@@ -156,12 +161,14 @@ def dummies():   # nur fuer die Zusammenbau-Ansicht
     d["Akku"] = box(AK_X0, -AK_W / 2, FLOOR, AK_X0 + AK_L, AK_W / 2, FLOOR + AK_T)
     d["Taster_K12"] = cyl(BTN_X, 0, ZR + TL - 12.6, ZR + TL + 2.5, 6.0).union(
         cq.Workplane().polygon(6, 18.5).extrude(2.5).translate((BTN_X, 0, ZR - 2.5)))
-    d["Display"] = box(D_X0, -D_W / 2, ZR - D_T, D_X0 + D_L, D_W / 2, ZR - 1.8).union(
-        box(D_X0 + 5, -16.9, ZR - 1.8, D_X0 + 42.3, 16.9, ZR))
+    zt = ZR + D_UP   # Glas-Oberkante
+    d["Display"] = box(D_X0, -D_W / 2, zt - D_T, D_X0 + D_L, D_W / 2, zt - 1.8).union(
+        box(GLAS_X0, -GLAS_Y, zt - 1.8, GLAS_X1, GLAS_Y, zt))
     for dx in (2.625, 2.625 + 41.75):
         for dy in (-14.5, 14.5):
             d["Display"] = d["Display"].cut(cyl(D_X0 + dx, dy, 0, 30, 1.5))
-    d["GY-87"] = box(GY_X0 + 0.2, -8.65, FLOOR, GY_X0 + 22.0, 8.65, FLOOR + 1.2).cut(cyl(GY_HOLE[0], GY_HOLE[1], 0, 9, 1.75))
+    d["GY-87"] = box(GY_X0 + 0.2, -8.65, FLOOR, GY_X0 + 22.0, 8.65, FLOOR + 1.2).cut(cyl(GY_HOLE[0], GY_HOLE[1], 0, 9, 1.75)).union(
+        box(GY_X0 + 1, 8.65 - 2.5, FLOOR + 1.2, GY_X0 + 21, 8.65 - 0.5, FLOOR + 2.4))   # Loetstellen der Pinleiste
     d["Huelse_3-8_auf_1-4"] = cyl(NUT_X, 0, 0, 9.0, 4.75).cut(cyl(NUT_X, 0, -1, 10, 3.2))
     d["Schnellwechselplatte"] = box(NUT_X - 19.1, -19.9, -10.0, NUT_X + 19.1, 19.9, 0).union(cyl(NUT_X, 0, -2, 8.5, 3.15))
     return d

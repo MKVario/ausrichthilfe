@@ -642,7 +642,7 @@ void calLage() {
 // Richtung der Pfeilspitze (Gehaeuse-Nase) im System des Beschleunigungssensors (X-/Y-Pfeil auf der Sensorplatine).
 // Zeigt der X-Pfeil auf der Platine zur Nase: v3(1,0,0). Zeigt er nach hinten: v3(-1,0,0).
 // Zeigt der Y-Pfeil zur Nase: v3(0,1,0), Y-Pfeil nach hinten: v3(0,-1,0).
-const V3 GEH_X = v3(1, 0, 0);
+const V3 GEH_X = v3(0, 1, 0);   // HW-290 im Gehaeuse: Y-Pfeil der Platine zeigt zur Nase
 
 // ---------- Messung ----------
 // Weltachsen im Sensor-System: oben = fUp, Ost = unten x Feld, Nord = Ost x unten
