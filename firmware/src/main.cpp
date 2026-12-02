@@ -1027,6 +1027,7 @@ void setup() {
   pinMode(PIN_BTN, INPUT_PULLUP);
   analogSetPinAttenuation(PIN_VBAT, ADC_11db);
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);   // nicht blockieren, wenn am PC kein Programm mitliest (sonst bis 0,4 s Haenger)
   Wire.begin(PIN_SDA, PIN_SCL);
   wr(0x68, 0x37, 0x00); wr(0x69, 0x37, 0x00);   // MPU-Bypass aus (bleibt sonst nach Neustart an und blockiert das Display)
   u8g2.setBusClock(400000);
