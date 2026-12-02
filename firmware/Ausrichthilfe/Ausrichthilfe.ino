@@ -752,9 +752,10 @@ void drawLibelle() {
   if (BIG) {
     u8g2.setFont(u8g2_font_6x10_tf);
     // rechtsbuendig, damit nichts ueber den rechten Rand hinausragt
-    // ab 10 Grad ohne Nachkommastelle, damit sich links und rechts nie ueberlappen
-    snprintf(s, sizeof(s), fabsf(tx) >= 9.95f ? "längs %+.0f" : "längs %+.1f", tx); u8g2.drawUTF8(0, 124, s);
-    snprintf(s, sizeof(s), fabsf(ty) >= 9.95f ? "quer %+.0f" : "quer %+.1f", ty);    u8g2.drawUTF8(127 - u8g2.getUTF8Width(s), 124, s);
+    // kleine Schrift, damit sich links und rechts nie ueberlappen (wie auf Matzes Geraet getestet)
+    u8g2.setFont(u8g2_font_5x8_tf);
+    snprintf(s, sizeof(s), "längs %+.1f", tx); u8g2.drawUTF8(0, 124, s);
+    snprintf(s, sizeof(s), "quer %+.1f", ty);  u8g2.drawUTF8(127 - u8g2.getUTF8Width(s), 124, s);
     u8g2.setFont(u8g2_font_logisoso16_tr);
     if (tot < 0.2f) snprintf(s, sizeof(s), "OK"); else snprintf(s, sizeof(s), "%.1f", tot);
     u8g2.drawUTF8(127 - u8g2.getUTF8Width(s), 26, s);
