@@ -84,7 +84,7 @@ Ziel ZIELE[] = {
   {"Gr. Mag. Wolke", 80.89f, -69.76f},
   {"Kl. Mag. Wolke", 13.19f, -72.83f},
   {"Carina-Nebel", 161.27f, -59.68f},
-  {"Kreuz d. Suedens", 186.75f, -60.0f},
+  {"Kreuz d. Südens", 186.75f, -60.0f},
   {"Omega Centauri", 201.70f, -47.48f},
   {"47 Tucanae", 6.02f, -72.08f},
   {"Orionnebel", 83.82f, -5.39f},
@@ -197,7 +197,7 @@ void initSensors() {
   for (uint8_t a : {0x68, 0x69}) if (i2cPresent(a)) { mpuAddr = a; haveMpu = true; break; }
   if (haveMpu) {
     wr(mpuAddr, 0x6B, 0x01); delay(50);
-    wr(mpuAddr, 0x1A, 0x06);
+    wr(mpuAddr, 0x1A, 0x03);   // Tiefpass 44 Hz (vorher 5 Hz = traege)
     wr(mpuAddr, 0x1C, 0x00);
     wr(mpuAddr, 0x6A, 0x00);
     wr(mpuAddr, 0x37, 0x02);
@@ -387,9 +387,9 @@ V3 magCal(V3 m) { return haveBno ? m : applyMap(cal.map, magHS(m)); }
 V3 fUp = {0, 0, 1}, fMag = {1, 0, 0};
 void filterStep() {
   readSensors();
-  const float k = 0.12f;
-  if (newAcc) { fUp = fUp + (accCal(rawAcc) - fUp) * k; newAcc = false; }
-  if (newMag) { fMag = fMag + (magCal(rawMag) - fMag) * k; newMag = false; }
+  // anpassende Glaettung: bei Bewegung folgt die Anzeige schnell, in Ruhe wird sie ruhig und genau
+  if (newAcc) { V3 a = accCal(rawAcc); float k = len(a - fUp) > 0.03f ? 0.5f : 0.08f; fUp = fUp + (a - fUp) * k; newAcc = false; }
+  if (newMag) { V3 g = magCal(rawMag); float k = len(g - fMag) > 0.05f * fmaxf(len(fMag), 1e-3f) ? 0.5f : 0.08f; fMag = fMag + (g - fMag) * k; newMag = false; }
 }
 
 // ---------- Taster ----------
@@ -411,10 +411,16 @@ void applyContrast() {
   else               { u8g2.sendF("ca", 0xD9, 0xF1); u8g2.sendF("ca", 0xDB, 0x40); }
 #endif
 }
+// Zeile in der gewuenschten Schrift; passt sie nicht in die Breite, automatisch die kleine 5x8-Schrift
+void drawFit(int x, int y, const char *s, const uint8_t *font) {
+  u8g2.setFont(font);
+  if (x + u8g2.getUTF8Width(s) > 128) u8g2.setFont(u8g2_font_5x8_tf);
+  u8g2.drawUTF8(x, y, s);
+}
 void msg(const char *a, const char *b = "", const char *c = "", const char *d = "", const char *e = "") {
-  u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
+  u8g2.clearBuffer();
   const char *l[] = {a, b, c, d, e};
-  for (int i = 0; i < 5; i++) u8g2.drawStr(0, 10 + i * 12, l[i]);
+  for (int i = 0; i < 5; i++) drawFit(0, 10 + i * 12, l[i], u8g2_font_6x10_tf);
   u8g2.sendBuffer();
 }
 int waitButton() { int e; while ((e = btnEvent()) == 0) { filterStep(); delay(10); } return e; }
@@ -525,7 +531,7 @@ void calCompass() {
     char l3[24], l4[24]; int no = 0; for (int i = 0; i < 8; i++) no += (oct >> i) & 1;
     snprintf(l3, sizeof(l3), "Punkte %d  Oktanten %d/8", n, no);
     snprintf(l4, sizeof(l4), "%s", n >= 150 && no == 8 ? "Taste = fertig" : "weiterdrehen...");
-    msg("KOMPASS KAL.", "langsam in ALLE Richt.", "drehen (auch kopfueber)", l3, l4);
+    msg("KOMPASS KAL.", "langsam in ALLE Richt.", "drehen (auch kopfüber)", l3, l4);
   }
   // Ellipsoid (achsparallel): A x^2 + B y^2 + C z^2 + D x + E y + F z = 1
   double M[6][7]; memset(M, 0, sizeof(M));
@@ -585,7 +591,7 @@ V3 avgUp(int ms) {
   return norm(s * (1.0f / (k ? k : 1)));
 }
 void calLage() {
-  msg("LAGE 180", "Deckel oben auf eine", "feste Flaeche legen,", "Umriss merken.", "Taste = messen");
+  msg("LAGE 180", "Deckel oben auf eine", "feste Fläche legen,", "Umriss merken.", "Taste = messen");
   if (waitButton() == 2) return;
   msg("Messe...", "still halten"); delay(500); V3 u1 = avgUp(2000);
   msg("LAGE 180", "Jetzt um 180 Grad", "drehen, gleiche Stelle", "(Umriss), Deckel oben.", "Taste = messen");
@@ -595,7 +601,7 @@ void calLage() {
   cal.nc[0] = n.x; cal.nc[1] = n.y; cal.nc[2] = n.z; cal.flags |= 4; saveAll();
   char a[32], b[32];
   snprintf(a, sizeof(a), "Sensor schief %.2f", deg(acosf(fminf(1, fabsf(n.z)))));
-  snprintf(b, sizeof(b), "Flaeche schief %.2f", deg(acosf(fminf(1, dot(u1, n)))));
+  snprintf(b, sizeof(b), "Fläche schief %.2f", deg(acosf(fminf(1, dot(u1, n)))));
   msg("Lage gespeichert", a, b, "", "Taste = weiter"); waitButton();
 }
 
@@ -648,29 +654,28 @@ void drawRow(int y, const char *lab, float delta, float ist, float soll, bool ho
   char s[24];
   float a = fabsf(delta);
   if (BIG) {
-    u8g2.setFont(u8g2_font_6x10_tf);
     if (valid) snprintf(s, sizeof(s), "%s %.1f  Ziel %.1f", lab, ist, soll);
     else snprintf(s, sizeof(s), "%s --  Ziel %.1f", lab, soll);
-    u8g2.drawStr(0, y + 9, s);
+    drawFit(0, y + 9, s, u8g2_font_6x10_tf);
     u8g2.setFont(u8g2_font_logisoso32_tr);
-    if (!valid) { u8g2.drawStr(40, y + 48, "--"); return; }
-    if (a < TOL_OK) { u8g2.drawStr(0, y + 48, "OK"); return; }
+    if (!valid) { u8g2.drawUTF8(40, y + 48, "--"); return; }
+    if (a < TOL_OK) { u8g2.drawUTF8(0, y + 48, "OK"); return; }
     drawArrow(0, y + 14, 34, delta, horiz);
     snprintf(s, sizeof(s), a >= 100 ? "%.0f" : "%.1f", a);
-    int w = u8g2.drawStr(40, y + 48, s);
+    int w = u8g2.drawUTF8(40, y + 48, s);
     u8g2.drawCircle(40 + w + 5, y + 18, 3);
     return;
   }
-  u8g2.setFont(u8g2_font_5x8_tr);
-  u8g2.drawStr(96, y + 7, lab);
-  if (valid) { snprintf(s, sizeof(s), "%.1f", ist); u8g2.drawStr(96, y + 15, s); }
-  snprintf(s, sizeof(s), "%.1f", soll); u8g2.drawStr(96, y + 23, s);
+  u8g2.setFont(u8g2_font_5x8_tf);
+  u8g2.drawUTF8(96, y + 7, lab);
+  if (valid) { snprintf(s, sizeof(s), "%.1f", ist); u8g2.drawUTF8(96, y + 15, s); }
+  snprintf(s, sizeof(s), "%.1f", soll); u8g2.drawUTF8(96, y + 23, s);
   u8g2.setFont(u8g2_font_logisoso20_tr);
-  if (!valid) { u8g2.drawStr(26, y + 22, "--"); return; }
-  if (a < TOL_OK) { u8g2.drawStr(0, y + 22, "OK"); return; }
+  if (!valid) { u8g2.drawUTF8(26, y + 22, "--"); return; }
+  if (a < TOL_OK) { u8g2.drawUTF8(0, y + 22, "OK"); return; }
   drawArrow(0, y + 1, 20, delta, horiz);
   snprintf(s, sizeof(s), a >= 100 ? "%.0f" : "%.1f", a);
-  int w = u8g2.drawStr(26, y + 22, s);
+  int w = u8g2.drawUTF8(26, y + 22, s);
   drawDeg(26 + w + 3, y + 3);
 }
 
@@ -680,17 +685,17 @@ void drawMain() {
   Meas m = measure(plate);
   float azSoll = o.lat < 0 ? 180.0f : 0.0f, altSoll = fabsf(o.lat);
   u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_5x8_tr);
+  u8g2.setFont(u8g2_font_5x8_tf);
   char h[32];
   bool stoer = cal.feldRef > 1 && o.feld > 1 && (fabsf(m.feld / cal.feldRef - 1) > 0.08f || fabsf(m.dip - o.dip) > 5.0f);
   int bp = battPct(battVolt());
-  if (stoer && (millis() / 500) % 2) snprintf(h, sizeof(h), "STOERFELD? Metall weg!");
+  if (stoer && (millis() / 500) % 2) snprintf(h, sizeof(h), "STÖRFELD? Metall weg!");
   else if (!(cal.flags & 1)) snprintf(h, sizeof(h), "%s  KOMPASS KAL.!", plate ? "PLATTE" : "ACHSE");
   else if (bp >= 0) snprintf(h, sizeof(h), "%s %s %d%%", plate ? "PLATTE" : "ACHSE", o.name, bp);
   else snprintf(h, sizeof(h), "%s %s USB", plate ? "PLATTE" : "ACHSE", o.name);
-  u8g2.drawStr(0, 7, h);
+  u8g2.drawUTF8(0, 7, h);
   drawRow(BIG ? 14 : 10, "AZ", wrap180(m.az - azSoll), m.az, azSoll, true, m.ok);
-  drawRow(BIG ? 72 : 38, "HOEHE", m.alt - altSoll, m.alt, altSoll, false, true);
+  drawRow(BIG ? 72 : 38, "HÖHE", m.alt - altSoll, m.alt, altSoll, false, true);
   u8g2.sendBuffer();
 }
 
@@ -701,22 +706,22 @@ void drawZiel() {
   Meas m = measure(false);
   float zaz, zalt;
   u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_5x8_tr);
+  u8g2.setFont(u8g2_font_5x8_tf);
   char h[32]; snprintf(h, sizeof(h), "ZIEL %s", z.name);
-  u8g2.drawStr(0, 7, h);
+  u8g2.drawUTF8(0, 7, h);
   if (!zielAzAlt(z, o, zaz, zalt)) {
     u8g2.setFont(u8g2_font_6x10_tf);
-    u8g2.drawStr(0, 24, "Uhrzeit fehlt:");
-    u8g2.drawStr(0, 36, "Menue > Handy");
-    u8g2.drawStr(0, 48, "verbinden");
+    u8g2.drawUTF8(0, 24, "Uhrzeit fehlt:");
+    u8g2.drawUTF8(0, 36, "Menü > Handy");
+    u8g2.drawUTF8(0, 48, "verbinden");
   } else if (zalt < -2) {
     u8g2.setFont(u8g2_font_6x10_tf);
     char l[32]; snprintf(l, sizeof(l), "unter Horizont (%.0f)", zalt);
-    u8g2.drawStr(0, 30, l);
-    snprintf(l, sizeof(l), "Azimut %.0f", zaz); u8g2.drawStr(0, 44, l);
+    u8g2.drawUTF8(0, 30, l);
+    snprintf(l, sizeof(l), "Azimut %.0f", zaz); u8g2.drawUTF8(0, 44, l);
   } else {
     drawRow(BIG ? 14 : 10, "AZ", wrap180(m.az - zaz), m.az, zaz, true, m.ok);
-    drawRow(BIG ? 72 : 38, "HOEHE", m.alt - zalt, m.alt, zalt, false, true);
+    drawRow(BIG ? 72 : 38, "HÖHE", m.alt - zalt, m.alt, zalt, false, true);
   }
   u8g2.sendBuffer();
 }
@@ -732,8 +737,8 @@ void drawLibelle() {
   float ty = deg(asinf(fmaxf(-1, fminf(1, dot(yc, up)))));
   float tot = deg(acosf(fmaxf(-1, fminf(1, dot(nc, up)))));
   u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_5x8_tr);
-  u8g2.drawStr(0, 7, "LIBELLE");
+  u8g2.setFont(u8g2_font_5x8_tf);
+  u8g2.drawUTF8(0, 7, "LIBELLE");
   int cx = BIG ? 64 : 32, cy = BIG ? 64 : 36, R = BIG ? 44 : 26;
   u8g2.drawCircle(cx, cy, R);
   u8g2.drawCircle(cx, cy, R / 5);          // Zielkreis = 1 Grad
@@ -747,17 +752,18 @@ void drawLibelle() {
   if (BIG) {
     u8g2.setFont(u8g2_font_6x10_tf);
     // rechtsbuendig, damit nichts ueber den rechten Rand hinausragt
-    snprintf(s, sizeof(s), "laengs %+.1f", tx); u8g2.drawStr(0, 124, s);
-    snprintf(s, sizeof(s), "quer %+.1f", ty);   u8g2.drawStr(127 - u8g2.getStrWidth(s), 124, s);
+    // ab 10 Grad ohne Nachkommastelle, damit sich links und rechts nie ueberlappen
+    snprintf(s, sizeof(s), fabsf(tx) >= 9.95f ? "längs %+.0f" : "längs %+.1f", tx); u8g2.drawUTF8(0, 124, s);
+    snprintf(s, sizeof(s), fabsf(ty) >= 9.95f ? "quer %+.0f" : "quer %+.1f", ty);    u8g2.drawUTF8(127 - u8g2.getUTF8Width(s), 124, s);
     u8g2.setFont(u8g2_font_logisoso16_tr);
     if (tot < 0.2f) snprintf(s, sizeof(s), "OK"); else snprintf(s, sizeof(s), "%.1f", tot);
-    u8g2.drawStr(127 - u8g2.getStrWidth(s), 26, s);
+    u8g2.drawUTF8(127 - u8g2.getUTF8Width(s), 26, s);
   } else {
     u8g2.setFont(u8g2_font_6x10_tf);
-    snprintf(s, sizeof(s), "L %+.1f", tx); u8g2.drawStr(66, 26, s);
-    snprintf(s, sizeof(s), "Q %+.1f", ty); u8g2.drawStr(66, 40, s);
+    snprintf(s, sizeof(s), "L %+.1f", tx); u8g2.drawUTF8(66, 26, s);
+    snprintf(s, sizeof(s), "Q %+.1f", ty); u8g2.drawUTF8(66, 40, s);
     u8g2.setFont(u8g2_font_logisoso16_tr);
-    if (tot < 0.2f) u8g2.drawStr(66, 62, "OK"); else { snprintf(s, sizeof(s), "%.1f", tot); u8g2.drawStr(66, 62, s); }
+    if (tot < 0.2f) u8g2.drawUTF8(66, 62, "OK"); else { snprintf(s, sizeof(s), "%.1f", tot); u8g2.drawUTF8(66, 62, s); }
   }
   u8g2.sendBuffer();
 }
@@ -777,8 +783,8 @@ void drawInfo() {
   else snprintf(l[5], 32, "Achsen %d%d%d %d%d%d %d%d%d", cal.map[0], cal.map[1], cal.map[2], cal.map[3], cal.map[4], cal.map[5], cal.map[6], cal.map[7], cal.map[8]);
   if (bmpTyp) snprintf(l[6], 32, "%.1fC %.1fhPa %+.1f/3h", bmpTemp, bmpDruck, druckTrend3h());
   else snprintf(l[6], 32, "kein Barometer");
-  u8g2.clearBuffer(); u8g2.setFont(u8g2_font_5x8_tr);
-  for (int i = 0; i < (BIG ? 7 : 6); i++) u8g2.drawStr(0, 8 + i * 11, l[i]);
+  u8g2.clearBuffer(); u8g2.setFont(u8g2_font_5x8_tf);
+  for (int i = 0; i < (BIG ? 7 : 6); i++) u8g2.drawUTF8(0, 8 + i * 11, l[i]);
   u8g2.sendBuffer();
 }
 
@@ -985,15 +991,16 @@ void menu() {
     snprintf(items[4], 24, "6 Seiten (Neigung)");
     snprintf(items[5], 24, "Lage 180 Grad");
     snprintf(items[6], 24, "Helligkeit: %d", kontrast);
-    snprintf(items[7], 24, "Kal. loeschen");
-    snprintf(items[8], 24, "Zurueck");
+    snprintf(items[7], 24, "Kal. löschen");
+    snprintf(items[8], 24, "Zurück");
     u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
     int rows = BIG ? 10 : 5;
     int first = sel > rows - 1 ? sel - (rows - 1) : 0;
     for (int i = first; i < first + rows && i < N; i++) {
       int y = 10 + (i - first) * 12;
-      if (i == sel) u8g2.drawStr(0, y, ">");
-      u8g2.drawStr(8, y, items[i]);
+      u8g2.setFont(u8g2_font_6x10_tf);
+      if (i == sel) u8g2.drawUTF8(0, y, ">");
+      drawFit(8, y, items[i], u8g2_font_6x10_tf);
     }
     u8g2.sendBuffer();
     int e = waitButton();
@@ -1006,7 +1013,7 @@ void menu() {
       case 4: calSixSides(); return;
       case 5: calLage(); return;
       case 6: kontrast = (kontrast + 1) % sizeof(KONTRAST); applyContrast(); saveAll(); break;
-      case 7: { calDefaults(); saveAll(); msg("Kalibrierung geloescht"); delay(1000); return; }
+      case 7: { calDefaults(); saveAll(); msg("Kalibrierung gelöscht"); delay(1000); return; }
       default: return;
     }
   }
@@ -1041,12 +1048,12 @@ void setup() {
   bmpInit();
   if (!sensorsOk()) {
     char a[32]; snprintf(a, sizeof(a), "gefunden: %s", sensorName());
-    msg("SENSOR FEHLT", a, "Verkabelung pruefen", "(SDA=6 SCL=7)");
+    msg("SENSOR FEHLT", a, "Verkabelung prüfen", "(SDA=6 SCL=7)");
     while (true) delay(1000);
   }
   bleInit();
   for (int i = 0; i < 50; i++) { filterStep(); delay(20); }
-  if (!(cal.flags & 7)) { msg("Noch nicht kalibriert", "Taste lang = Menue", "1. 6 Seiten", "2. Kompass kal.", "3. Lage 180 Grad"); delay(3000); }
+  if (!(cal.flags & 7)) { msg("Noch nicht kalibriert", "Taste lang = Menü", "1. 6 Seiten", "2. Kompass kal.", "3. Lage 180 Grad"); delay(3000); }
 }
 
 uint32_t lastDraw = 0, lastRead = 0, lastBle = 0;
@@ -1058,7 +1065,7 @@ void loop() {
   bleHandle();
   bmpSchritt();
   if (millis() - lastBle >= 1000) { lastBle = millis(); bleNotify(); }
-  if (millis() - lastDraw >= 200) {
+  if (millis() - lastDraw >= 100) {   // 10 Bilder pro Sekunde
     lastDraw = millis();
     if (screen == SCR_LIBELLE) drawLibelle();
     else if (screen == SCR_PLATTE || screen == SCR_ACHSE) drawMain();
