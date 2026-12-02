@@ -401,8 +401,10 @@ int btnEvent() {   // 0 nichts, 1 kurz, 2 lang
 // ---------- Anzeige-Helfer ----------
 void applyContrast() {
   u8g2.setContrast(KONTRAST[kontrast]);
+#if OLED_TYP != 2   // beim 1,5" SH1107 (GME128128) machen diese Befehle das Display ganz dunkel
   if (kontrast == 0) { u8g2.sendF("ca", 0xD9, 0x11); u8g2.sendF("ca", 0xDB, 0x00); }   // extra dunkel
   else               { u8g2.sendF("ca", 0xD9, 0xF1); u8g2.sendF("ca", 0xDB, 0x40); }
+#endif
 }
 void msg(const char *a, const char *b = "", const char *c = "", const char *d = "", const char *e = "") {
   u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
@@ -1022,7 +1024,7 @@ void setup() {
   ortIdx = prefs.getUChar("ort", 0) % N_ORTE;
   { Ziel z; if (prefs.getBytes("appziel", &z, sizeof(z)) == sizeof(z)) ZIELE[ZIEL_APP] = z; }
   zielIdx = prefs.getUChar("ziel", 0) % N_ZIELE;
-  kontrast = prefs.getUChar("kon", 1) % sizeof(KONTRAST);
+  kontrast = prefs.getUChar("kon", 3) % sizeof(KONTRAST);
   applyContrast();
   if (prefs.getBytes("cal", &cal, sizeof(cal)) != sizeof(cal) || cal.magic != CAL_MAGIC) calDefaults();
   msg("Ausrichthilfe", "Sensoren suchen...");
