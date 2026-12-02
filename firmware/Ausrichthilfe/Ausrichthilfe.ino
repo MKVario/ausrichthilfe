@@ -111,7 +111,8 @@ const char *OTA_PASS = "sternenhimmel";   // mind. 8 Zeichen
 
 #if OLED_TYP == 2
 // 1,5"-Module mit SH1107: falls das Bild verschoben ist, U8G2_SH1107_SEEED_128X128_F_HW_I2C oder ..._PIMORONI_... probieren
-U8G2_SH1107_128X128_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
+U8G2_SH1107_128X128_F_HW_I2C u8g2(U8G2_R2,   // R2 = 180 Grad gedreht (so wie das Display im Gehaeuse sitzt)
+   U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
 const bool BIG = true;
 #elif OLED_TYP == 1
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
