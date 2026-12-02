@@ -73,6 +73,13 @@ Ort ORTE[] = {   // Kruger-Camps von Nord nach Sued: die Missweisung aendert sic
 const uint8_t ORT_EIGEN = sizeof(ORTE) / sizeof(ORTE[0]) - 1;
 // Erdfeld im suedlichen Afrika (22-35 S, 16-33 O) als Naeherung an WMM2025/2027, Fehler < 0,6 Grad
 bool feldModell(float la, float lo, Ort &o) {
+  // Mitteleuropa (zum Testen zu Hause): einfache Naeherung an WMM2025 fuer 2027, ca. +-0,5 Grad in Deutschland
+  if (la >= 43 && la <= 57 && lo >= -5 && lo <= 25) {
+    o.decl = 3.2f + 0.32f * (lo - 7.8f);
+    o.dip  = 64.2f + 0.72f * (la - 48.0f);
+    o.feld = 48.4f + 0.27f * (la - 48.0f);
+    return true;
+  }
   if (la > -21 || la < -36 || lo < 15 || lo > 34) return false;
   o.decl = 22.71456f + 1.836891f*la + 0.406698f*lo + 0.017343f*la*la - 0.003827f*lo*lo + 0.021605f*la*lo;
   o.dip  = -41.029628f + 2.138687f*la + 0.576535f*lo + 0.038553f*la*la - 0.000835f*lo*lo + 0.009073f*la*lo;
