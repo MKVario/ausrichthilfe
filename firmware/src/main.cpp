@@ -1013,6 +1013,9 @@ void setup() {
   Serial.begin(115200);
   u8g2.setBusClock(400000);
   u8g2.begin();
+#if OLED_TYP == 2
+  u8g2.sendF("ca", 0xD3, 0x60);   // Bild-Versatz fuer 1,5" GME128128 (sonst verschoben)
+#endif
   Wire.setClock(400000);
   prefs.begin("ausricht", false);
   { Ort e; if (prefs.getBytes("eigen", &e, sizeof(e)) == sizeof(e)) ORTE[ORT_EIGEN] = e; }
