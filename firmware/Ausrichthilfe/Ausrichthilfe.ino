@@ -443,6 +443,32 @@ int battPct(float v) {
   return 100;
 }
 
+// ---------- Lade-Erkennung ----------
+// Der XIAO meldet nicht, ob er laedt. Erkannt wird es am Spannungsverlauf des Akkus:
+// Sprung nach oben = Ladegeraet angesteckt, Sprung nach unten = abgesteckt, langsamer Anstieg ueber 3 min = laedt.
+// "voll": beim Laden 1 min lang ueber 4,17 V.
+float akkuHist[36]; int akkuN = 0; float akkuSum = 0; int akkuCnt = 0;
+uint8_t ladeStatus = 0;   // 0 = entlaedt/unbekannt, 1 = laedt, 2 = voll
+uint32_t vollSeit = 0, lastAkku = 0;
+void akkuSchritt() {
+  if (millis() - lastAkku < 500) return;
+  lastAkku = millis();
+  akkuSum += battVolt(); akkuCnt++;
+  if (akkuCnt < 10) return;                     // alle 5 s ein gemittelter Wert
+  float v = akkuSum / akkuCnt; akkuSum = 0; akkuCnt = 0;
+  if (v < 2.5f) { ladeStatus = 0; akkuN = 0; vollSeit = 0; return; }   // kein Akku
+  float vor20s = akkuN >= 4 ? akkuHist[(akkuN - 4) % 36] : v;
+  float vor3min = akkuN >= 36 ? akkuHist[akkuN % 36] : NAN;
+  if (v - vor20s > 0.035f) ladeStatus = 1;
+  else if (vor20s - v > 0.035f) { ladeStatus = 0; vollSeit = 0; }
+  else if (!isnan(vor3min) && v - vor3min > 0.015f && ladeStatus == 0) ladeStatus = 1;
+  else if (!isnan(vor3min) && vor3min - v > 0.015f && ladeStatus == 1) ladeStatus = 0;
+  if (ladeStatus == 1 && v >= 4.17f) { if (!vollSeit) vollSeit = millis(); else if (millis() - vollSeit > 60000) ladeStatus = 2; }
+  else if (ladeStatus == 1) vollSeit = 0;
+  if (ladeStatus == 2 && v < 4.10f) { ladeStatus = 0; vollSeit = 0; }
+  akkuHist[akkuN % 36] = v; akkuN++;
+}
+
 // ---------- Kalibrier-Routinen ----------
 // 1) 6 Seiten: Gehaeuse nacheinander auf alle 6 Seiten legen (Tisch muss nicht exakt waagrecht sein)
 void calSixSides() {
@@ -698,7 +724,8 @@ void drawMain() {
   int bp = battPct(battVolt());
   if (stoer && (millis() / 500) % 2) snprintf(h, sizeof(h), "STÖRFELD? Metall weg!");
   else if (!(cal.flags & 1)) snprintf(h, sizeof(h), "%s  KOMPASS KAL.!", plate ? "PLATTE" : "ACHSE");
-  else if (bp >= 0) snprintf(h, sizeof(h), "%s %s %d%%", plate ? "PLATTE" : "ACHSE", o.name, bp);
+  else if (bp >= 0 && ladeStatus == 2) snprintf(h, sizeof(h), "%s %s voll", plate ? "PLATTE" : "ACHSE", o.name);
+  else if (bp >= 0) snprintf(h, sizeof(h), "%s %s %d%%%s", plate ? "PLATTE" : "ACHSE", o.name, bp, ladeStatus == 1 ? "+" : "");
   else snprintf(h, sizeof(h), "%s %s USB", plate ? "PLATTE" : "ACHSE", o.name);
   u8g2.drawUTF8(0, 7, h);
   drawRow(BIG ? 14 : 10, "AZ", wrap180(m.az - azSoll), m.az, azSoll, true, m.ok);
@@ -844,7 +871,7 @@ void drawInfo() {
   snprintf(l[2], 32, "Inkl %.1f soll %.1f", m.dip, o.dip);
   snprintf(l[3], 32, "Neig X%.1f Y%.1f", deg(asinf(fmaxf(-1, fminf(1, u.x)))), deg(asinf(fmaxf(-1, fminf(1, u.y)))));
   float v = battVolt();
-  snprintf(l[4], 32, "Akku %.2fV  Kal %c%c%c", v, cal.flags & 1 ? 'K' : '-', cal.flags & 2 ? 'S' : '-', cal.flags & 4 ? 'L' : '-');
+  snprintf(l[4], 32, "Akku %.2fV%s Kal %c%c%c", v, ladeStatus == 1 ? " lädt" : ladeStatus == 2 ? " voll" : "", cal.flags & 1 ? 'K' : '-', cal.flags & 2 ? 'S' : '-', cal.flags & 4 ? 'L' : '-');
   if (haveBno) snprintf(l[5], 32, "BNO Genauigkeit %d/3", bnoAcc);
   else snprintf(l[5], 32, "Achsen %d%d%d %d%d%d %d%d%d", cal.map[0], cal.map[1], cal.map[2], cal.map[3], cal.map[4], cal.map[5], cal.map[6], cal.map[7], cal.map[8]);
   if (bmpTyp) snprintf(l[6], 32, "%.1fC %.1fhPa %+.1f/3h", bmpTemp, bmpDruck, druckTrend3h());
@@ -1131,6 +1158,7 @@ void loop() {
   if (e == 2) { menu(); lastDraw = 0; }
   bleHandle();
   bmpSchritt();
+  akkuSchritt();
   if (millis() - lastBle >= 1000) { lastBle = millis(); bleNotify(); }
   if (millis() - lastDraw >= 100) {   // 10 Bilder pro Sekunde
     lastDraw = millis();
