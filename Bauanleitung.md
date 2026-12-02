@@ -76,7 +76,7 @@ Der Filter ist ein eigener Körper in derselben Datei. Er sitzt genau in der Tas
 
 ![Schaltplan](gehaeuse/Schaltplan.png)
 
-- I2C: **SDA = D4 (GPIO6), SCL = D5 (GPIO7)**, Display und GY-87 parallel. Display VCC an **3V3**, GY-87 an den Pin **3.3V** (nicht VCC_IN). Alle GND zusammen.
+- I2C: **SDA = D4 (GPIO6), SCL = D5 (GPIO7)**, Display und GY-87 parallel. Display VCC an **3V3** (nicht an 5V: der 5V-Pin hat nur Strom, wenn USB steckt, am Akku bliebe das Display dunkel), GY-87 an den Pin **3.3V** (nicht VCC_IN). Alle GND zusammen.
 - Taster: D3 (GPIO5) → Taster → GND.
 - Akku: **Stecker abschneiden.** Plus (rot) → Wippschalter → Pad **BAT+** unten am XIAO. Minus (schwarz) → Pad **BAT−**. Die Pads sind auf der Unterseite, darum **zuerst** die zwei Drähte an den XIAO löten, dann den XIAO auf die Lochrasterplatine.
 - Akkuspannung: hinter dem Schalter 100 kΩ nach D1 (GPIO3), von D1 100 kΩ nach GND (beides auf der Lochrasterplatine).
