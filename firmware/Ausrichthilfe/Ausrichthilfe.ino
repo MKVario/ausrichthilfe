@@ -746,10 +746,12 @@ void drawLibelle() {
   char s[24];
   if (BIG) {
     u8g2.setFont(u8g2_font_6x10_tf);
+    // rechtsbuendig, damit nichts ueber den rechten Rand hinausragt
     snprintf(s, sizeof(s), "laengs %+.1f", tx); u8g2.drawStr(0, 124, s);
-    snprintf(s, sizeof(s), "quer %+.1f", ty);   u8g2.drawStr(76, 124, s);
+    snprintf(s, sizeof(s), "quer %+.1f", ty);   u8g2.drawStr(127 - u8g2.getStrWidth(s), 124, s);
     u8g2.setFont(u8g2_font_logisoso16_tr);
-    if (tot < 0.2f) u8g2.drawStr(100, 26, "OK"); else { snprintf(s, sizeof(s), "%.1f", tot); u8g2.drawStr(90, 26, s); }
+    if (tot < 0.2f) snprintf(s, sizeof(s), "OK"); else snprintf(s, sizeof(s), "%.1f", tot);
+    u8g2.drawStr(127 - u8g2.getStrWidth(s), 26, s);
   } else {
     u8g2.setFont(u8g2_font_6x10_tf);
     snprintf(s, sizeof(s), "L %+.1f", tx); u8g2.drawStr(66, 26, s);
