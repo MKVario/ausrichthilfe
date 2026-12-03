@@ -144,12 +144,14 @@ def lid():
     for dx in (2.625,):   # hinten Zapfen, vorne die Schrauben
         for dy in (-14.5, 14.5):
             t = t.union(cyl(D_X0 + dx, dy, ZR + D_UP - 4.2, ZR + 0.01, 1.0))
-    # Pfeil zur Nase (graviert 0,6 mm) = Messachse
+    # Pfeil zur Nase (0,6 mm Tasche, gefuellt mit eigenem Koerper Pfeil_Farbe) = Messachse
     # (liegt hinter der Glas-Tasche, dort ist der Deckel voll 2 mm dick)
-    arrow = (cq.Workplane().polyline([(88.6 + DX, -1.3), (90.6 + DX, -1.3), (90.6 + DX, -3.4), (93.8 + DX, 0), (90.6 + DX, 3.4), (90.6 + DX, 1.3), (88.6 + DX, 1.3)]).close()
-             .extrude(1.0).translate((0, 0, ZR + TL - 0.6)))
-    t = t.cut(arrow)
+    t = t.cut(pfeil_body(1.0))
     return t
+
+def pfeil_body(h=0.6):   # Pfeil als eigener Koerper (fuellt die 0,6-mm-Tasche, eigene Farbe)
+    return (cq.Workplane().polyline([(88.6 + DX, -1.3), (90.6 + DX, -1.3), (90.6 + DX, -3.4), (93.8 + DX, 0), (90.6 + DX, 3.4), (90.6 + DX, 1.3), (88.6 + DX, 1.3)]).close()
+            .extrude(h).translate((0, 0, ZR + TL - 0.6)))
 
 def dummies():   # nur fuer die Zusammenbau-Ansicht
     d = {}
@@ -187,8 +189,8 @@ def dummies():   # nur fuer die Zusammenbau-Ansicht
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     os.makedirs(out, exist_ok=True)
-    geh, deckel, filt = base(), lid(), filter_body()
-    parts = {"1_Gehaeuse_PETG": geh, "2_Deckel_PETG": deckel, "2_Rotfilter_rot-transparent": filt}
+    geh, deckel, filt, pfeil = base(), lid(), filter_body(), pfeil_body()
+    parts = {"1_Gehaeuse_PETG": geh, "2_Deckel_PETG": deckel, "2_Rotfilter_rot-transparent": filt, "2_Pfeil_Farbe": pfeil}
     for n, p in parts.items():
         print(n, "Volumen %.2f cm3" % (p.val().Volume() / 1000))
     # Nur STEP-Dateien. Deckel und Rotfilter zusammen in EINER Datei (zwei Koerper, fuer den Zweifarbdruck)
@@ -196,9 +198,10 @@ if __name__ == "__main__":
     dk = cq.Assembly(name="2_Deckel_mit_Rotfilter")
     dk.add(deckel, name="Deckel_PETG", color=cq.Color("orange"))
     dk.add(filt, name="Rotfilter_rot-transparent", color=cq.Color("red"))
+    dk.add(pfeil, name="Pfeil_Farbe", color=cq.Color("white"))
     dk.export(os.path.join(out, "2_Deckel_mit_Rotfilter.step"))
     asm = cq.Assembly(name="0_Zusammenbau")
-    cols = {"1_Gehaeuse_PETG": "gray", "2_Deckel_PETG": "orange", "2_Rotfilter_rot-transparent": "red"}
+    cols = {"1_Gehaeuse_PETG": "gray", "2_Deckel_PETG": "orange", "2_Rotfilter_rot-transparent": "red", "2_Pfeil_Farbe": "white"}
     for n, p in parts.items(): asm.add(p, name=n, color=cq.Color(cols[n]))
     dm = dummies()
     for n, p in dm.items(): asm.add(p, name=n, color=cq.Color("green"))
