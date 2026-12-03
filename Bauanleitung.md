@@ -1,6 +1,6 @@
 # Ausrichthilfe für den MSM Nomad
 
-Kleines Kästchen (95 x 40 x 30 mm, ca. 60 g mit Akku), das beim Aufbau anzeigt, wie weit Azimut (wahrer Süden) und Polhöhe noch danebenliegen. Damit steht die Wiege schon auf etwa 1–2° genau, bevor du in den Polsucher schaust. Die Feinausrichtung auf Sigma Octantis machst du wie gewohnt mit dem Polsucher.
+Kleines Kästchen (105 x 40 x 30 mm, ca. 65 g mit Akku), das beim Aufbau anzeigt, wie weit Azimut (wahrer Süden) und Polhöhe noch danebenliegen. Damit steht die Wiege schon auf etwa 1–2° genau, bevor du in den Polsucher schaust. Die Feinausrichtung auf Sigma Octantis machst du wie gewohnt mit dem Polsucher.
 
 ## So misst es
 
@@ -38,7 +38,7 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 | Wippschalter, Rahmen 21 x 14,8 mm, Körper 19,8 x 12,2 mm (Loch 20,0 x 12,4), 11,5 mm tief, mit Lötfahnen 19,6 mm | Ein/Aus, in der rechten Seitenwand hinten |
 | USB-C-Einbaubuchse rund (10,6 mm, 2 Flächen 9,4 mm), Mutter 15,5 mm, 2 Drähte | Laden, in der Rückwand |
 | Taster **K12-TE** Edelstahl (M12) | Bedienung, im Deckel hinten |
-| Lochrasterplatine 2,54 mm, 1,6 mm dick, **9 x 10 Löcher** (ca. 23 x 25,4 mm) | links der XIAO, rechts daneben die 2 Widerstände liegend in einer Reihe |
+| Lochrasterplatine 2,54 mm, 1,6 mm dick, bis **30,5 x 27 mm** | XIAO und die 2 Widerstände; mit Lötstellen unten und XIAO höchstens 12 mm dick. Liegt hinten, lange Seite in Gehäuselänge |
 | 2x Widerstand 100 kΩ | Akkuspannung messen |
 | 2x Einschmelzmutter M2 (4 mm lang) + 2x Schraube **M2 x 6, Messing oder A2** | Deckel |
 | Messing-Reduzierhülse 3/8" → 1/4" | Stativgewinde unten im Gehäuse |
@@ -57,7 +57,7 @@ Alle Teile gibt es nur als **STEP-Datei** (Bambu Studio und Fusion 360 öffnen s
 | 2_Deckel_mit_Rotfilter.step | **Oberseite aufs Bett** (Pfeil-Gravur unten) | eine Datei mit zwei Körpern: Deckel + Rotfilter, zwei Farben (siehe unten) |
 | 0_Zusammenbau.step | | nur zum Anschauen (grün = Bauteile) |
 
-0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft). Gehäuse außen 95 x 40 x 30 mm.
+0,4-mm-Düse, 0,2 mm Schichten, 3 Wände, 15 % Füllung. Der Boden des Gehäuses muss plan sein, also kein Elefantenfuß (die 0,5-mm-Fase unten hilft). Gehäuse außen 105 x 40 x 30 mm.
 
 ### Deckel mit eingedrucktem Rotfilter (zwei Farben)
 

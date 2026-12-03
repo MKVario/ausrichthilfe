@@ -4,7 +4,8 @@
 import os, sys
 import cadquery as cq
 
-L, W = 95.0, 40.0          # Aussenmasse
+DX = 10.0                  # alles vor der Lochrasterplatine 10 mm nach vorn (Platine 30,5 x 27 statt 23,6 x 25,4)
+L, W = 95.0 + DX, 40.0     # Aussenmasse
 WALL, FLOOR = 2.0, 2.0
 ZR = 28.0                  # Oberkante Unterteil = Unterseite Deckel (Platine 18,3 + 9 mm Platine/Stiftleiste/XIAO + Luft)
 TL = 2.0                   # Deckelstaerke  -> Gesamthoehe 30 mm
@@ -19,32 +20,33 @@ USB_Y, USB_Z = -9.5, 9.8
 USB_D, USB_FL, USB_MUTTER, USB_LANG = 10.6, 9.4, 15.5, 15.0
 # Lochrasterplatine 23 x 25,4 (9 x 10 Loecher) mit XIAO ESP32C3 flach darauf (links) und den 2 Widerstaenden
 # liegend in einer Reihe daneben (rechts), liegt erhoeht ueber der Buchse
-PB_X0, PB_X1, PB_Y0, PB_Y1 = 6.0, 6.0 + 23.6, -YI + 0.05, -YI + 0.05 + 25.4
+# Matzes fertige Platine: 30,5 lang (x) x 27 breit (y), mit XIAO und Loetstellen unten 12 mm dick (3 mm unter, 9 mm ueber PB_Z)
+PB_X0, PB_X1, PB_Y0, PB_Y1 = 6.0, 6.0 + 30.5, -YI + 0.05, -YI + 0.05 + 27.0
 PB_T, PB_Z = 1.6, 18.3          # 3 mm Luft unter der Platine fuer Loetstellen/Draehte
 # Wippschalter in der rechten Seitenwand (y = +W/2), hinten: Rahmen 21 x 14,8 x 2,3, Koerper 19,8 x 12,2,
 # Koerper 11,5 tief, mit Loetfahnen 19,6 tief
-SW_X, SW_Z = 13.5, 12.8
+SW_X, SW_Z = 13.5, 11.8      # 1 mm tiefer, damit die breitere Platine darueber passt
 SW_RAHMEN = (21.0, 14.8)
 SW_KOERPER = (19.8, 12.2)     # Teil, der durchs Loch geht -> Loch = Koerper + 0,1 je Seite = 20,0 x 12,4
 SW_TIEF, SW_TIEF_FAHNEN = 11.5, 19.6
 # Taster K12-TE (M12x1, Mutter SW16) im Deckel, ueber dem Akku
-BTN_X, BTN_D = 36.0, 12.3
+BTN_X, BTN_D = 36.0 + DX, 12.3
 # Deckelschrauben M2 in Einschmelzmuttern (Bohrung 3,0, 6,5 tief)
-SCREW_X, SCREW_Y = 41.5, 13.6   # etwas nach innen, damit die Antenne links an der Wand Platz hat
+SCREW_X, SCREW_Y = 41.5 + DX, 13.6   # etwas nach innen, damit die Antenne links an der Wand Platz hat
 # Display GERUI 1,5" SH1107: Platine 34 x 47, Loecher 29 x 41,75, Glas 33,8 x 37,3 (5 mm ab Pin-Kante), Dicke 4,6
-D_X0 = 45.3                                  # Pin-Kante (hinten)
+D_X0 = 45.3 + DX                                  # Pin-Kante (hinten)
 D_L, D_W, D_T = 47.0, 34.0, 4.6
 VIS_X0, VIS_X1, VIS_Y = D_X0 + 5 + 2, D_X0 + 5 + 37.3 - 7.8, 33.8 / 2 - 3.5   # sichtbare Flaeche
 FILT_T, FILT_RAND = 0.4, 1.0                 # Rotfilter: oberste 0,4 mm des Deckels, 1 mm breiter als das Fenster
 D_UP = TL - FILT_T                           # Display sitzt 1,6 mm hoeher in einer Glas-Tasche im Deckel: Glas liegt direkt am Rotfilter an
 GLAS_X0, GLAS_X1, GLAS_Y = D_X0 + 5, D_X0 + 5 + 37.3, 33.8 / 2
 # Klebeantenne 40 x 20 an der linken Seitenwand (y = -W/2), zwischen Platine und Sensor
-ANT_X0 = 30.0
+ANT_X0 = 30.0 + DX
 # Akku 33 x 19,3 x 5,7 unter Taster und Display
 AK_X0, AK_L, AK_W, AK_T = SHELF_X1 + 0.3, 33.0, 19.3, 5.7
 # GY-87 (21,8 x 17,3 x 1,2) vorne an der Nase. Lange Kante mit der Pinleiste auf der +y-Seite,
 # Befestigungsloch (3,5) vorne auf der -y-Seite, Y-Pfeil der Platine zeigt zur Nase (Firmware GEH_X = 0,1,0)
-GY_X0, GY_L, GY_W = 67.5, 22.2, 17.7
+GY_X0, GY_L, GY_W = 67.5 + DX, 22.2, 17.7
 GY_HOLE = (GY_X0 + GY_L - 0.2 - 2.6, -GY_W / 2 + 0.2 + 2.6)
 
 def box(x0, y0, z0, x1, y1, z1):
@@ -68,6 +70,7 @@ def base():
     # Lochrasterplatine liegt auf zwei Leisten (Oberkante PB_Z), darunter sitzt die USB-Buchse
     for (y0, y1) in ((PB_Y0 - 0.01, PB_Y0 + 1.5), (PB_Y1 - 1.5, PB_Y1)):
         b = b.union(box(PB_X0 + 0.5, y0, SHELF_Z - 0.01, min(PB_X1, SHELF_X1), y1, PB_Z))
+    b = b.union(box(SHELF_X1 - 0.01, PB_Y0 - 0.01, FLOOR - 0.01, PB_X1 - 0.5, PB_Y0 + 1.5, PB_Z))   # Stuetze vorne links neben dem Akku
     # USB-C-Einbaubuchse: Loch rund 10,8 mit Flaechen oben/unten (9,6), innen Platz fuer Mutter und Kabel
     loch = cq.Workplane("YZ").circle(USB_D / 2 + 0.1).extrude(WALL + 2).translate((-1, USB_Y, USB_Z))
     b = b.cut(loch.intersect(box(-2, USB_Y - 6, USB_Z - USB_FL / 2 - 0.1, WALL + 2, USB_Y + 6, USB_Z + USB_FL / 2 + 0.1)))
@@ -136,7 +139,7 @@ def lid():
             t = t.union(cyl(D_X0 + dx, dy, ZR + D_UP - 4.2, ZR + 0.01, 1.0))
     # Pfeil zur Nase (graviert 0,6 mm) = Messachse
     # (liegt hinter der Glas-Tasche, dort ist der Deckel voll 2 mm dick)
-    arrow = (cq.Workplane().polyline([(88.6, -1.3), (90.6, -1.3), (90.6, -3.4), (93.8, 0), (90.6, 3.4), (90.6, 1.3), (88.6, 1.3)]).close()
+    arrow = (cq.Workplane().polyline([(88.6 + DX, -1.3), (90.6 + DX, -1.3), (90.6 + DX, -3.4), (93.8 + DX, 0), (90.6 + DX, 3.4), (90.6 + DX, 1.3), (88.6 + DX, 1.3)]).close()
              .extrude(1.0).translate((0, 0, ZR + TL - 0.6)))
     t = t.cut(arrow)
     return t
@@ -144,7 +147,8 @@ def lid():
 def dummies():   # nur fuer die Zusammenbau-Ansicht
     d = {}
     z = PB_Z
-    d["Lochraster"] = box(PB_X0 + 0.2, PB_Y0, z, PB_X0 + 23.2, PB_Y1, z + PB_T)
+    d["Lochraster"] = box(PB_X0 + 0.2, PB_Y0, z, PB_X1 - 0.2, PB_Y1, z + PB_T).union(
+        box(PB_X0 + 2, PB_Y0 + 2, z - 2.8, PB_X1 - 2, PB_Y1 - 2, z))   # Loetstellen/Draehte unten
     xy0 = PB_Y0 + 0.5
     for i in range(2):   # Widerstaende 1/4 W liegend, Rastermass 10,16
         d["Widerstand_%d" % (i + 1)] = cq.Workplane("YZ").circle(1.25).extrude(6.5).translate((PB_X0 + 2.3 + i * 11, PB_Y1 - 2.5, z + PB_T + 1.25))
