@@ -32,7 +32,9 @@ SW_TIEF, SW_TIEF_FAHNEN = 11.5, 19.6
 # Taster K12-TE (M12x1, Mutter SW16) im Deckel, ueber dem Akku
 BTN_X, BTN_D = 36.0 + DX, 12.3
 # Deckelschrauben M2 in Einschmelzmuttern (Bohrung 3,0, 6,5 tief)
-SCREW_X, SCREW_Y = 41.5 + DX, 13.6   # etwas nach innen, damit die Antenne links an der Wand Platz hat
+SCREW_X, SCREW_Y = 40.5, 13.6   # hinten: direkt vor der Lochrasterplatine, etwas nach innen (Antenne links an der Wand)
+# vorne: 2 weitere Dome unter den vorderen Display-Loechern; die Schraube geht durch Deckel und Display-Platine
+# (haelt das Display mit fest). Dom endet knapp unter der Display-Platine.
 # Display GERUI 1,5" SH1107: Platine 34 x 47, Loecher 29 x 41,75, Glas 33,8 x 37,3 (5 mm ab Pin-Kante), Dicke 4,6
 D_X0 = 45.3 + DX                                  # Pin-Kante (hinten)
 D_L, D_W, D_T = 47.0, 34.0, 4.6
@@ -40,6 +42,7 @@ VIS_X0, VIS_X1, VIS_Y = D_X0 + 5 + 2, D_X0 + 5 + 37.3 - 7.8, 33.8 / 2 - 3.5   # 
 FILT_T, FILT_RAND = 0.4, 1.0                 # Rotfilter: oberste 0,4 mm des Deckels, 1 mm breiter als das Fenster
 D_UP = TL - FILT_T                           # Display sitzt 1,6 mm hoeher in einer Glas-Tasche im Deckel: Glas liegt direkt am Rotfilter an
 GLAS_X0, GLAS_X1, GLAS_Y = D_X0 + 5, D_X0 + 5 + 37.3, 33.8 / 2
+FS_X, FS_Y = D_X0 + 2.625 + 41.75, 14.5          # vordere Schrauben = vordere Display-Loecher
 # Klebeantenne 40 x 20 an der linken Seitenwand (y = -W/2), zwischen Platine und Sensor
 ANT_X0 = 30.0 + DX
 # Akku 33 x 19,3 x 5,7 unter Taster und Display
@@ -89,6 +92,9 @@ def base():
         b = b.union(cyl(SCREW_X, s * SCREW_Y, FLOOR - 0.01, ZR, 3.0).intersect(box(0, -W/2 + 0.5, 0, L, W/2 - 0.5, ZR)))
         b = b.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 6.5, ZR + 1, 1.5))
         b = b.cut(cq.Workplane().circle(1.5).workplane(offset=0.41).circle(1.9).loft().translate((SCREW_X, s * SCREW_Y, ZR - 0.4)))
+        fz = ZR + D_UP - D_T - 0.1    # Oberkante vorderer Dom = Unterseite Display-Platine
+        b = b.union(cyl(FS_X, s * FS_Y, FLOOR - 0.01, fz, 3.0).intersect(box(0, -W/2 + 0.5, 0, L, W/2 - 0.5, ZR)))
+        b = b.cut(cyl(FS_X, s * FS_Y, fz - 6.5, fz + 1, 1.5))
     # Akku-Fach: seitliche Rippen und vorderer Anschlag (2 mm hoch)
     ay = AK_W / 2 + 0.3
     b = b.union(box(AK_X0 + 3, ay, FLOOR - 0.01, AK_X0 + AK_L - 3, ay + 1.2, FLOOR + 2.0))
@@ -127,6 +133,7 @@ def lid():
     for s in (-1, 1):
         t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 1, ZR + TL + 1, 1.15))
         t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR + TL - 1.1, ZR + TL + 1, 2.1))
+        t = t.cut(cyl(FS_X, s * FS_Y, ZR - 5, ZR + TL + 1, 1.15))   # vorne: Linsenkopf M2 x 10 liegt oben auf
     # Taster K12 (M12x1)
     t = t.cut(cyl(BTN_X, 0, ZR - 1, ZR + TL + 1, BTN_D / 2))
     # Glas-Tasche (Glas + 0,3) von unten bis 0,4 mm unter die Oberseite: Glas liegt direkt am Rotfilter an
@@ -134,7 +141,7 @@ def lid():
     # Rotfilter (0,4 mm) oben im Fenster
     t = t.cut(filter_body())
     # Zapfen durch die 4 Display-Loecher (Platine mit Heisskleber an den Zapfen sichern)
-    for dx in (2.625, 2.625 + 41.75):
+    for dx in (2.625,):   # hinten Zapfen, vorne die Schrauben
         for dy in (-14.5, 14.5):
             t = t.union(cyl(D_X0 + dx, dy, ZR + D_UP - 4.2, ZR + 0.01, 1.0))
     # Pfeil zur Nase (graviert 0,6 mm) = Messachse

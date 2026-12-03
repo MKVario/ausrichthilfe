@@ -40,7 +40,7 @@ Die Missweisung ist pro Ort fest hinterlegt (WMM2025, Januar 2027). Im Kruger ä
 | Taster **K12-TE** Edelstahl (M12) | Bedienung, im Deckel hinten |
 | Lochrasterplatine 2,54 mm, 1,6 mm dick, bis **30,5 x 27 mm** | XIAO und die 2 Widerstände; mit Lötstellen unten und XIAO höchstens 12 mm dick. Liegt hinten, lange Seite in Gehäuselänge |
 | 2x Widerstand 100 kΩ | Akkuspannung messen |
-| 2x Einschmelzmutter M2 (4 mm lang) + 2x Schraube **M2 x 6, Messing oder A2** | Deckel |
+| 4x Einschmelzmutter M2 (Messing, 4 mm lang); 2x Schraube **M2 x 6** (hinten) und 2x **M2 x 10 Linsenkopf** (vorn, durch die Display-Platine), alle **Kunststoff oder Messing** | Deckel, vorne hält es auch das Display |
 | Messing-Reduzierhülse 3/8" → 1/4" | Stativgewinde unten im Gehäuse |
 | Schnellwechselplatte 38 x 40 x 10 mm mit 1/4"-Schraube | damit klemmt das Gerät in der Wiege wie der Nomad |
 | dünne Litze, Heißkleber, dünnes doppelseitiges Klebeband | |
@@ -91,7 +91,7 @@ Der Filter ist ein eigener Körper in derselben Datei. Er ist 0,4 mm dick und bi
 
 So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Einbaubuchse, darüber auf zwei Leisten die Lochrasterplatine mit dem XIAO, rechts in der Seitenwand der Wippschalter. Darunter steckt die Messinghülse. In der Mitte am Boden der Akku, darüber im Deckel der Taster. Vorn unter dem Display liegt das GY-87, ganz vorn an der Nase (Pfeilspitze), möglichst weit weg von Akku und Taster.
 
-1. **Einschmelzmuttern:** Die zwei M2-Muttern mit dem Lötkolben (ca. 220 °C) gerade in die zwei Säulen drücken, bis sie bündig sind.
+1. **Einschmelzmuttern:** Die vier M2-Muttern mit dem Lötkolben (ca. 220 °C) gerade in die vier Säulen drücken, bis sie bündig sind (zwei hinter dem Taster, zwei vorn neben dem Sensor).
 2. **Messinghülse:** von **unten** mit einem breiten Schlitzschraubendreher in das 8,3-mm-Loch eindrehen. Sie schneidet sich ihr Gewinde selbst. Bündig mit der Bodenfläche, ein Tropfen Sekundenkleber sichert sie. Darüber bleibt eine dünne Deckschicht, damit die 1/4"-Schraube nicht in die Elektronik sticht.
 3. **USB-C-Einbaubuchse** von außen in das runde Loch hinten links stecken (die zwei Flächen oben und unten), innen die Mutter aufdrehen und festziehen. Die Kabel zeigen nach vorn und kommen durch den Schlitz nach oben.
 4. **Lochrasterplatine** vorbereiten: Firmware zuerst über den USB-C am XIAO aufspielen und kurz testen. Dann die Akku-Drähte an BAT+/BAT− unten am XIAO löten (siehe Verdrahtung). XIAO auf seiner **Stiftleiste** auf die linke Seite der Platine löten (lange Seite an der Kante, Platine + Leiste + XIAO max. 9 mm hoch). Die zwei 100-kΩ-Widerstände **liegend** in die freien 2–3 Reihen rechts daneben, hintereinander (je 4 Löcher Abstand). Platine auf die zwei Leisten über der USB-Buchse legen (darunter sind gut 3 mm frei für Lötstellen und Drähte) (der XIAO-USB-Anschluss zeigt nach hinten, wird aber nicht mehr gebraucht) und mit zwei Punkten Heißkleber sichern.
@@ -103,7 +103,7 @@ So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Ei
 9. **Display** mit dem Glas nach oben in den Deckel legen (der Deckel liegt dabei verkehrt herum vor dir): Die 4 Kunststoff-Zapfen gehen durch die 4 Löcher der Display-Platine, **die Pins zeigen nach hinten zum Taster**. Das Glas sitzt in der Tasche im Deckel: **satt hineindrücken, bis es am Rotfilter anliegt**, dann auf jeden Zapfen einen Punkt Heißkleber. 4 Drähte an die Pins löten (VCC, GND, SCL, SDA).
 10. **Antenne (40 x 20 mm):** innen an die **linke Seitenwand** in die flache Tasche kleben (zwischen Platine und Sensor, hinter der Schraubensäule). Kabel an der Wand entlang nach hinten, auf die U.FL-Buchse des XIAO drücken, bis sie klickt.
 11. Alle Drähte auf der Lochrasterplatine verbinden (siehe Schaltplan). Kurz einschalten und testen, bevor der Deckel zugeht.
-12. **Deckel schließen:** zuerst die Zunge an der Nase in den Schlitz schieben, dann hinten absenken und mit den zwei M2-Schrauben festmachen.
+12. **Deckel schließen:** zuerst die Zunge an der Nase in den Schlitz schieben, dann hinten absenken und mit den vier M2-Schrauben festmachen. Die zwei vorderen gehen durch die vorderen Löcher der Display-Platine. Vorn **keine Stahlschrauben**, der Kompass sitzt direkt darunter.
 13. **Schnellwechselplatte** unten in die Messinghülse schrauben und dranlassen.
 14. **Erst jetzt kalibrieren** (siehe „Einmalig kalibrieren“). Alles, was magnetisch ist (Taster, Schrauben, Akku), sitzt dann an seinem endgültigen Platz und wird herausgerechnet.
 
