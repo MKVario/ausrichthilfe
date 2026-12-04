@@ -134,6 +134,7 @@ def lid():
         t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR - 1, ZR + TL + 1, 1.15))
         t = t.cut(cyl(SCREW_X, s * SCREW_Y, ZR + TL - 1.1, ZR + TL + 1, 2.1))
         t = t.cut(cyl(FS_X, s * FS_Y, ZR - 5, ZR + TL + 1, 1.15))   # vorne: Linsenkopf M2 x 10 liegt oben auf
+        t = t.cut(cyl(FS_X, s * FS_Y, ZR + TL - FILT_T, ZR + TL + 1, 2.1))   # Kopf-Vertiefung vorne nur 0,4 tief: direkt darunter liegt das Display-Glas
     # Taster K12 (M12x1)
     t = t.cut(cyl(BTN_X, 0, ZR - 1, ZR + TL + 1, BTN_D / 2))
     # Glas-Tasche (Glas + 0,3) von unten bis 0,4 mm unter die Oberseite: Glas liegt direkt am Rotfilter an

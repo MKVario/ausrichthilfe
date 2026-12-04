@@ -494,11 +494,12 @@ void calSixSides() {
       float dev = 0; for (int i = 0; i < 40; i++) dev = fmaxf(dev, len(buf[i] - mean));
       int ax = 0; for (int i = 1; i < 3; i++) if (fabsf(comp(mean, i)) > fabsf(comp(mean, ax))) ax = i;
       float v = comp(mean, ax);
-      if (dev < 0.015f && fabsf(v) > 0.8f) {
+      if (dev < 0.015f && fabsf(v) > 0.6f) {   // 0,6: MPU6050 hat oft bis 0,25 g Z-Offset
         int slot = ax * 2 + (v < 0);
         if (!got[slot]) { got[slot] = true; if (v > 0) pos[ax] = v; else neg[ax] = v; n = 0; }
         snprintf(l3, sizeof(l3), "liegt: %s ruhig", lab[slot]);
-      } else snprintf(l3, sizeof(l3), "%s", dev < 0.015f ? "Seite flach legen" : "...still halten");
+      } else if (dev < 0.015f) snprintf(l3, sizeof(l3), "flach legen %c%+.2f", 'x' + ax, v);
+      else snprintf(l3, sizeof(l3), "...still halten");
     }
     if (done == 6) break;
     msg("6 SEITEN", "Auf jede Seite legen,", l3, l2, "lang = Abbruch");
