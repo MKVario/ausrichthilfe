@@ -838,9 +838,10 @@ void drawLibelle() {
   u8g2.drawCircle(cx, cy, R / 5);          // Zielkreis = 1 Grad
   u8g2.drawHLine(cx - R, cy, 2 * R + 1); u8g2.drawVLine(cx, cy - R, 2 * R + 1);
   // Skala: Rand = 5 Grad, Blase geht zur hohen Seite (= Gegenrichtung der Schwerkraft-Neigung)
-  float sx = tx / 5.0f, sy = ty / 5.0f, l = sqrtf(sx * sx + sy * sy);   // Display: x = Laengsrichtung, oben = +y
+  // Display im Gehaeuse: oben = Nase (Laengsrichtung), rechts = rechte Gehaeuseseite (-y)
+  float sx = tx / 5.0f, sy = ty / 5.0f, l = sqrtf(sx * sx + sy * sy);
   if (l > 1) { sx /= l; sy /= l; }
-  int bx = cx + (int)(sx * (R - 5)), by = cy - (int)(sy * (R - 5));
+  int bx = cx - (int)(sy * (R - 5)), by = cy - (int)(sx * (R - 5));
   if (tot < 0.2f) u8g2.drawDisc(bx, by, BIG ? 7 : 4); else u8g2.drawCircle(bx, by, BIG ? 7 : 4);
   char s[24];
   if (BIG) {
