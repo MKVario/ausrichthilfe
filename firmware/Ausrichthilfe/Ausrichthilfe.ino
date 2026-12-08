@@ -110,7 +110,7 @@ bool zielAzAlt(const Ziel &z, const Ort &o, float &az, float &alt);   // steht w
 const uint8_t N_ORTE = sizeof(ORTE) / sizeof(ORTE[0]);
 const uint8_t KONTRAST[] = {0, 6, 30, 120, 255};   // Stufe 0 = dunkelste
 // Nachtmodus: Kontrast und zusaetzlich abgesenkte VCOMH-Spannung (macht das OLED nochmal deutlich dunkler).
-// vcom 0 = Standardwert lassen. Ist N3 am eigenen Display ganz schwarz: NACHT_VCOM_SH1107 etwas hoeher stellen (Standard 0x35).
+// Ist N3 am eigenen Display ganz schwarz: NACHT_VCOM_SH1107 etwas hoeher stellen (Standard 0x35).
 const uint8_t NACHT_KONTRAST[] = {6, 0, 0};          // N1, N2, N3
 const bool    NACHT_VCOM_AB[]  = {false, false, true};
 #define NACHT_VCOM_SH1107  0x18   // SH1107: Standard 0x35, 0x00 = Display ganz schwarz
