@@ -10,6 +10,10 @@
 // Bedienung (ein Taster):
 //   kurz          -> naechste Anzeige: LIBELLE -> PLATTE -> ACHSE -> ZIEL -> INFO
 //   lang (1 s)    -> Menue. Im Menue: kurz = naechster Punkt, lang = auswaehlen
+//   beim Einschalten gedrueckt halten -> Nachtmodus aus, normale Helligkeit (falls das Display zu dunkel eingestellt ist)
+//
+// Nachtmodus (Menue ganz oben oder per App): Display so dunkel wie moeglich, damit die Augen dunkeladaptiert bleiben.
+//   Eigene Stufen N1..N3 (Menue "Nacht-Stufe"), getrennt von der normalen Helligkeit, beides wird gespeichert.
 //
 // Anzeigen:
 //   LIBELLE: Stativ/Nivellierbasis waagrecht stellen (Geraet flach auflegen), Blase + Neigung laengs/quer.
@@ -105,6 +109,11 @@ const uint8_t ZIEL_APP = N_ZIELE - 1;
 bool zielAzAlt(const Ziel &z, const Ort &o, float &az, float &alt);   // steht weiter unten
 const uint8_t N_ORTE = sizeof(ORTE) / sizeof(ORTE[0]);
 const uint8_t KONTRAST[] = {0, 6, 30, 120, 255};   // Stufe 0 = dunkelste
+// Nachtmodus: Kontrast und zusaetzlich abgesenkte VCOMH-Spannung (macht das OLED nochmal deutlich dunkler).
+// vcom 0 = Standardwert lassen. Ist N3 am eigenen Display ganz schwarz: NACHT_VCOM_SH1107 etwas hoeher stellen (Standard 0x35).
+const uint8_t NACHT_KONTRAST[] = {6, 0, 0};          // N1, N2, N3
+const bool    NACHT_VCOM_AB[]  = {false, false, true};
+#define NACHT_VCOM_SH1107  0x18   // SH1107: Standard 0x35, 0x00 = Display ganz schwarz
 const char *OTA_SSID = "Ausrichthilfe";
 const char *OTA_PASS = "sternenhimmel";   // mind. 8 Zeichen
 // ------------------------------
@@ -152,6 +161,7 @@ const uint32_t CAL_MAGIC = 0xA11C0DE3;
 Cal cal;
 enum { SCR_LIBELLE, SCR_PLATTE, SCR_ACHSE, SCR_KOMPASS, SCR_ZIEL, SCR_INFO, SCR_N };
 uint8_t ortIdx = 0, kontrast = 1, screen = SCR_LIBELLE, zielIdx = 0;
+bool nacht = false; uint8_t nachtStufe = 1;   // nachtStufe 0..2 = N1..N3
 bool zeitOk = false;   // Uhrzeit vom Handy erhalten (geht beim Ausschalten verloren)
 
 void calDefaults() {
@@ -166,6 +176,8 @@ void saveAll() {
   prefs.putBytes("cal", &cal, sizeof(cal));
   prefs.putUChar("ort", ortIdx);
   prefs.putUChar("kon", kontrast);
+  prefs.putBool("nacht", nacht);
+  prefs.putUChar("nst", nachtStufe);
   prefs.putUChar("ziel", zielIdx);
   prefs.putBytes("appziel", &ZIELE[ZIEL_APP], sizeof(Ziel));
   prefs.putBytes("eigen", &ORTE[ORT_EIGEN], sizeof(Ort));
@@ -413,12 +425,16 @@ int btnEvent() {   // 0 nichts, 1 kurz, 2 lang
 
 // ---------- Anzeige-Helfer ----------
 void applyContrast() {
-  u8g2.setContrast(KONTRAST[kontrast]);
-#if OLED_TYP != 2   // beim 1,5" SH1107 (GME128128) machen diese Befehle das Display ganz dunkel
-  if (kontrast == 0) { u8g2.sendF("ca", 0xD9, 0x11); u8g2.sendF("ca", 0xDB, 0x00); }   // extra dunkel
-  else               { u8g2.sendF("ca", 0xD9, 0xF1); u8g2.sendF("ca", 0xDB, 0x40); }
+  bool extra = nacht ? NACHT_VCOM_AB[nachtStufe] : false;
+  u8g2.setContrast(nacht ? NACHT_KONTRAST[nachtStufe] : KONTRAST[kontrast]);
+#if OLED_TYP == 2   // 1,5" SH1107 (GME128128): Precharge bleibt, nur VCOMH vorsichtig absenken (0x00 = ganz schwarz)
+  u8g2.sendF("ca", 0xDB, extra ? NACHT_VCOM_SH1107 : 0x35);
+#else
+  if (extra || (!nacht && kontrast == 0)) { u8g2.sendF("ca", 0xD9, 0x11); u8g2.sendF("ca", 0xDB, 0x00); }   // extra dunkel
+  else                                    { u8g2.sendF("ca", 0xD9, 0xF1); u8g2.sendF("ca", 0xDB, 0x40); }
 #endif
 }
+void setNacht(bool an) { nacht = an; applyContrast(); saveAll(); }
 // Zeile in der gewuenschten Schrift; passt sie nicht in die Breite, automatisch die kleine 5x8-Schrift
 void drawFit(int x, int y, const char *s, const uint8_t *font) {
   u8g2.setFont(font);
@@ -999,7 +1015,8 @@ bool zielAzAlt(const Ziel &z, const Ort &o, float &az, float &alt) {
 // ---------- Bluetooth LE fuer die Handy-App ----------
 // Service 7a1c0001-..., Befehle (Text) auf 7a1c0002: "T,<ms seit 1970>"  "P,<breite>,<laenge>[,<missweisung>]"  "O,<ortnummer>"
 //   "Z,<RA Grad>,<Dek Grad>,<Name>" = Ziel fuer die Anzeige ZIEL (schaltet dorthin um)
-// Status (Notify, 1x pro Sekunde) auf 7a1c0003: "ort;breite;missweisung;zeitOk;az;hoehe;dAz;dHoehe;feld;akku%;antwort;akkuVolt;tempC;druckHPa;trendHPa3h" (nan = kein Wert)
+//   "N,<0|1>[,<stufe 1-3>]" = Nachtmodus aus/an, optional mit Nacht-Stufe
+// Status (Notify, 1x pro Sekunde) auf 7a1c0003: "ort;breite;missweisung;zeitOk;az;hoehe;dAz;dHoehe;feld;akku%;antwort;akkuVolt;tempC;druckHPa;trendHPa3h;nacht;nachtStufe" (nan = kein Wert)
 #define BLE_SVC "7a1c0001-8f3b-4c55-9e1a-6d2b5a7c0001"
 #define BLE_CMD "7a1c0002-8f3b-4c55-9e1a-6d2b5a7c0001"
 #define BLE_STA "7a1c0003-8f3b-4c55-9e1a-6d2b5a7c0001"
@@ -1056,6 +1073,12 @@ void bleHandle() {
       zielIdx = ZIEL_APP; screen = SCR_ZIEL; saveAll();
       bleAntwort = String("Ziel: ") + z.name;
     }
+  } else if (t == 'N') {   // N,<0|1>[,<stufe 1-3>]
+    int c = rest.indexOf(',');
+    if (c > 0) { int st = atoi(rest.substring(c + 1).c_str()); if (st >= 1 && st <= 3) nachtStufe = st - 1; }
+    setNacht(atoi(rest.c_str()) != 0);
+    char a[32]; snprintf(a, sizeof(a), nacht ? "Nachtmodus an (N%d)" : "Nachtmodus aus", nachtStufe + 1);
+    bleAntwort = a;
   } else if (t == 'O') {
     int i = atoi(rest.c_str());
     if (i >= 0 && i < N_ORTE) { ortIdx = i; saveAll(); bleAntwort = String("Ort: ") + ORTE[ortIdx].name; }
@@ -1069,26 +1092,29 @@ void bleNotify() {
   float bv = battVolt();
   int bp = battPct(bv);
   char b[240];
-  snprintf(b, sizeof(b), "%s;%.3f;%.1f;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%s;%.2f;%.1f;%.1f;%.1f", o.name, o.lat, o.decl, zeitOk ? 1 : 0,
-           m.ok ? m.az : -1.0f, m.alt, m.ok ? wrap180(m.az - azSoll) : 0.0f, m.alt - altSoll, m.feld, bp, bleAntwort.c_str(), bv, bmpTemp, bmpDruck, druckTrend3h());
+  snprintf(b, sizeof(b), "%s;%.3f;%.1f;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%s;%.2f;%.1f;%.1f;%.1f;%d;%d", o.name, o.lat, o.decl, zeitOk ? 1 : 0,
+           m.ok ? m.az : -1.0f, m.alt, m.ok ? wrap180(m.az - azSoll) : 0.0f, m.alt - altSoll, m.feld, bp, bleAntwort.c_str(), bv, bmpTemp, bmpDruck, druckTrend3h(),
+           nacht ? 1 : 0, nachtStufe + 1);
   bleStatus->setValue((uint8_t *)b, strlen(b));
   bleStatus->notify();
 }
 
 // ---------- Menue ----------
 void menu() {
-  int sel = 0; const int N = 9;
+  int sel = 0; const int N = 10;
   while (true) {
     char items[N][24];
-    snprintf(items[0], 24, "Ort: %s", ORTE[ortIdx].name);
-    snprintf(items[1], 24, "Ziel: %s", ZIELE[zielIdx].name);
-    snprintf(items[2], 24, "Handy verbinden");
-    snprintf(items[3], 24, "Kompass kal.");
-    snprintf(items[4], 24, "6 Seiten (Neigung)");
-    snprintf(items[5], 24, "Lage 180 Grad");
-    snprintf(items[6], 24, "Helligkeit: %d", kontrast);
-    snprintf(items[7], 24, "Kal. löschen");
-    snprintf(items[8], 24, "Zurück");
+    snprintf(items[0], 24, "Nachtmodus: %s", nacht ? "an" : "aus");
+    snprintf(items[1], 24, "Ort: %s", ORTE[ortIdx].name);
+    snprintf(items[2], 24, "Ziel: %s", ZIELE[zielIdx].name);
+    snprintf(items[3], 24, "Handy verbinden");
+    snprintf(items[4], 24, "Kompass kal.");
+    snprintf(items[5], 24, "6 Seiten (Neigung)");
+    snprintf(items[6], 24, "Lage 180 Grad");
+    if (nacht) snprintf(items[7], 24, "Nacht-Stufe: N%d", nachtStufe + 1);
+    else       snprintf(items[7], 24, "Helligkeit: %d", kontrast);
+    snprintf(items[8], 24, "Kal. löschen");
+    snprintf(items[9], 24, "Zurück");
     u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
     int rows = BIG ? 10 : 5;
     int first = sel > rows - 1 ? sel - (rows - 1) : 0;
@@ -1102,14 +1128,18 @@ void menu() {
     int e = waitButton();
     if (e == 1) { sel = (sel + 1) % N; continue; }
     switch (sel) {
-      case 0: ortIdx = (ortIdx + 1) % N_ORTE; saveAll(); break;
-      case 1: zielIdx = (zielIdx + 1) % N_ZIELE; saveAll(); break;
-      case 2: phoneMode(); return;
-      case 3: calCompass(); return;
-      case 4: calSixSides(); return;
-      case 5: calLage(); return;
-      case 6: kontrast = (kontrast + 1) % sizeof(KONTRAST); applyContrast(); saveAll(); break;
-      case 7: { calDefaults(); saveAll(); msg("Kalibrierung gelöscht"); delay(1000); return; }
+      case 0: setNacht(!nacht); break;
+      case 1: ortIdx = (ortIdx + 1) % N_ORTE; saveAll(); break;
+      case 2: zielIdx = (zielIdx + 1) % N_ZIELE; saveAll(); break;
+      case 3: phoneMode(); return;
+      case 4: calCompass(); return;
+      case 5: calSixSides(); return;
+      case 6: calLage(); return;
+      case 7:
+        if (nacht) nachtStufe = (nachtStufe + 1) % sizeof(NACHT_KONTRAST);
+        else kontrast = (kontrast + 1) % sizeof(KONTRAST);
+        applyContrast(); saveAll(); break;
+      case 8: { calDefaults(); saveAll(); msg("Kalibrierung gelöscht"); delay(1000); return; }
       default: return;
     }
   }
@@ -1138,6 +1168,16 @@ void setup() {
   { Ziel z; if (prefs.getBytes("appziel", &z, sizeof(z)) == sizeof(z)) ZIELE[ZIEL_APP] = z; }
   zielIdx = prefs.getUChar("ziel", 0) % N_ZIELE;
   kontrast = prefs.getUChar("kon", 3) % sizeof(KONTRAST);
+  nacht = prefs.getBool("nacht", false);
+  nachtStufe = prefs.getUChar("nst", 1) % sizeof(NACHT_KONTRAST);
+  if (digitalRead(PIN_BTN) == LOW) {   // Taste beim Einschalten gehalten: Notausgang, falls das Display zu dunkel ist
+    nacht = false; if (kontrast < 2) kontrast = 3;
+    prefs.putBool("nacht", false); prefs.putUChar("kon", kontrast);
+    applyContrast();
+    msg("Helligkeit zurück-", "gesetzt: Nacht aus");
+    while (digitalRead(PIN_BTN) == LOW) delay(10);   // loslassen abwarten, sonst oeffnet sich gleich das Menue
+    delay(800);
+  }
   applyContrast();
   if (prefs.getBytes("cal", &cal, sizeof(cal)) != sizeof(cal) || cal.magic != CAL_MAGIC) calDefaults();
   msg("Ausrichthilfe", "Sensoren suchen...");

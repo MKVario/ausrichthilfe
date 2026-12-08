@@ -153,6 +153,8 @@ Wichtig: Auf der Wiege liegend misst das Gerät nur die Polachse, nicht die Kame
 
 Ein Taster: **kurz** = nächste Anzeige (LIBELLE → PLATTE → ACHSE → ZIEL → INFO), **lang (1 s)** = Menü. Im Menü: kurz = weiter, lang = auswählen.
 
+**Nachtmodus:** Menü → ganz oben **Nachtmodus** (lang = an/aus), oder in der App unter „Display am Gerät“. Das weiße OLED wird so dunkel, dass die Augen dunkeladaptiert bleiben (ein Rotfilter ist dafür nicht nötig, die 0,7-mm-PETG-Scheibe reicht). Im Nachtmodus heißt der Menüpunkt Helligkeit **Nacht-Stufe**: N1 gedimmt, N2 dunkler, N3 am dunkelsten (zusätzlich abgesenkte Display-Spannung). Die normale Helligkeit bleibt davon getrennt gespeichert, beides gilt auch nach dem Ausschalten. Ist das Display einmal ganz schwarz: **Taste beim Einschalten gedrückt halten**, dann ist der Nachtmodus aus und die Helligkeit normal.
+
 Hauptanzeige: oben die Azimut-Abweichung, unten die Polhöhe. Rechts klein Ist- und Sollwert.
 - **◀ / ▶**: Wiege nach links bzw. rechts drehen (du stehst hinter dem Tracker und schaust Richtung Pol).
 - **▲ / ▼**: Polhöhe höher bzw. tiefer stellen.

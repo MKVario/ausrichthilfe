@@ -84,8 +84,8 @@ function arrowAlt(d) { return Math.abs(d) < 0.3 ? 'OK' : (d > 0 ? '▼ ' : '▲ 
 
 function onStatus(ev) {
   const s = new TextDecoder().decode(ev.target.value).split(';');
-  // ort;breite;missweisung;zeitOk;az;hoehe;dAz;dHoehe;feld;akku;antwort[;volt;temp;druck;trend]
-  const [ort, lat, decl, zeit, az, alt, dAz, dAlt, feld, akku, antw, volt, temp, druck, trend] = s;
+  // ort;breite;missweisung;zeitOk;az;hoehe;dAz;dHoehe;feld;akku;antwort[;volt;temp;druck;trend[;nacht;nachtStufe]]
+  const [ort, lat, decl, zeit, az, alt, dAz, dAlt, feld, akku, antw, volt, temp, druck, trend, nacht, nStufe] = s;
   const azOk = parseFloat(az) >= 0;
   $('dAz').textContent = azOk ? arrowAz(parseFloat(dAz)) : '–';
   $('dAlt').textContent = arrowAlt(parseFloat(dAlt));
@@ -95,7 +95,18 @@ function onStatus(ev) {
   zeigeAkku(parseInt(akku, 10), parseFloat(volt));
   zeigeWetter(parseFloat(temp), parseFloat(druck), parseFloat(trend));
   if (antw) $('msg').textContent = antw;
+  zeigeNacht(nacht, nStufe);
 }
+
+// Nachtmodus am Geraet: aktuelle Stufe hervorheben (alte Firmware schickt das Feld nicht)
+function zeigeNacht(nacht, stufe) {
+  const akt = nacht === undefined ? -1 : (nacht === '1' ? parseInt(stufe, 10) : 0);
+  document.querySelectorAll('button.nst').forEach(b => b.classList.toggle('on', parseInt(b.dataset.n, 10) === akt));
+}
+document.querySelectorAll('button.nst').forEach(b => b.onclick = () => {
+  const n = parseInt(b.dataset.n, 10);
+  send(n === 0 ? 'N,0' : 'N,1,' + n);
+});
 
 // 5) Akkustand
 function zeigeAkku(p, v) {
@@ -156,7 +167,10 @@ $('btnOrtSenden').onclick = async () => {
   else { $('msg').textContent = 'Noch kein GPS. Warte kurz oder wähle oben einen festen Ort.'; return; }
   await send('T,' + Date.now());
 };
-function updButtons() { $('btnOrtSenden').disabled = !cmdChar; }
+function updButtons() {
+  $('btnOrtSenden').disabled = !cmdChar;
+  document.querySelectorAll('button.nst').forEach(b => { b.disabled = !cmdChar; if (!cmdChar) b.classList.remove('on'); });
+}
 
 if ('geolocation' in navigator) {
   navigator.geolocation.watchPosition(p => {
