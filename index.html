@@ -306,7 +306,7 @@
   </div>
   <div class="card">
     <div class="wrap">
-      <button data-mode="0">Rot</button><button data-mode="1">Flat</button><button data-mode="2">Lightpainting</button>
+      <button data-mode="0">Rot</button><button data-mode="1">Flat</button><button data-mode="2">Lightpainting</button><button data-mode="3">Arbeitslicht</button>
     </div>
     <button id="fPwr">Aus / An</button>
   </div>
@@ -324,6 +324,10 @@
     <label class="f">Helligkeit (0 = am hellsten)</label><input type="range" id="fBri" min="0" max="3" value="1">
     <label class="f">Tempo Effekte (%)</label><input type="range" id="fSpd" min="25" max="400" step="25" value="100">
     <label class="f">Blinklänge (ms)</label><input type="range" id="fBlk" min="50" max="1000" step="50" value="250">
+  </div>
+  <div class="card" id="fM3">
+    <label class="f">Helligkeit Arbeitslicht (rechts = am hellsten)</label><input type="range" id="fWork" min="0" max="4" value="2">
+    <p class="small">Helles weißes Licht, macht die Dunkeladaption zunichte. Nachts am Teleskop lieber Rot nehmen.</p>
   </div>
   <div class="card small">
     Braucht die neue Flatpanel-Firmware mit Bluetooth. Die WLAN-Seite (192.168.4.1) und der Taster gehen weiterhin.

@@ -679,18 +679,19 @@ async function fSend(txt) {
 function fZeige(s) {
   fState = s;
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', s.on && +b.dataset.mode === s.mode));
-  for (let i = 0; i < 3; i++) $('fM' + i).style.display = (!fCmd || s.mode === i) ? '' : 'none';
-  $('fRed').value = s.red; $('fFlat').value = s.flat; $('fBri').value = s.bri; $('fSpd').value = s.spd; $('fBlk').value = s.blk;
+  document.querySelector('[data-mode="3"]').style.display = (fCmd && s.work === undefined) ? 'none' : '';   // alte Firmware kennt kein Arbeitslicht
+  for (let i = 0; i < 4; i++) $('fM' + i).style.display = (!fCmd || s.mode === i) ? '' : 'none';
+  $('fRed').value = s.red; $('fFlat').value = s.flat; $('fBri').value = s.bri; $('fSpd').value = s.spd; $('fBlk').value = s.blk; if (s.work !== undefined) $('fWork').value = s.work;
   document.querySelectorAll('#fFx button').forEach((b, i) => b.classList.toggle('on', s.prog === F_FARBEN.length + i));
   $('fPwr').textContent = s.on ? 'Ausschalten' : 'Einschalten';
-  $('pFlat').hidden = false; $('pFlat').textContent = 'Flatpanel ' + (s.on ? ['Rot', 'Flat', 'Licht'][s.mode] : 'aus');
+  $('pFlat').hidden = false; $('pFlat').textContent = 'Flatpanel ' + (s.on ? ['Rot', 'Flat', 'Licht', 'Arbeitslicht'][s.mode] : 'aus');
 }
 F_FARBEN.forEach((c, i) => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = '#' + c; b.setAttribute('aria-label', 'Farbe ' + (i + 1)); b.onclick = () => fSend('prog=' + i); $('fFarben').appendChild(b); });
 F_FX.forEach((f, i) => { const b = document.createElement('button'); b.textContent = f; b.onclick = () => fSend('prog=' + (F_FARBEN.length + i)); $('fFx').appendChild(b); });
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => fSend('mode=' + b.dataset.mode));
 $('fPwr').onclick = () => fSend('pwr=1');
 $('fCol').oninput = e => fSend('col=' + e.target.value.slice(1));
-[['fRed', 'red'], ['fFlat', 'flat'], ['fBri', 'bri'], ['fSpd', 'spd'], ['fBlk', 'blk']].forEach(([id, k]) => $(id).onchange = e => fSend(k + '=' + e.target.value));
+[['fRed', 'red'], ['fFlat', 'flat'], ['fBri', 'bri'], ['fSpd', 'spd'], ['fBlk', 'blk'], ['fWork', 'work']].forEach(([id, k]) => $(id).onchange = e => fSend(k + '=' + e.target.value));
 $('fConn').onclick = async () => {
   if (!navigator.bluetooth) { $('fStatus').textContent = 'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nehmen.'; return; }
   try {
