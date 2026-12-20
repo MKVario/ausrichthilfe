@@ -647,7 +647,7 @@ $('gCsv').onclick = () => {
   teileDatei('Logbuch-Astro.csv', 'text/csv', '﻿' + [kopf.map(q).join(';')].concat(zeilen).join('\r\n'));
 };
 $('gJson').onclick = () => teileDatei(`Logbuch-Sicherung-${new Date().toISOString().slice(0, 10)}.json`, 'application/json',
-  JSON.stringify({ app: 'ausrichthilfe', version: 1, log: logLaden(), check: store.get('check', {}) }, null, 1));
+  JSON.stringify({ app: 'ausrichthilfe', version: 1, log: logLaden(), check: store.get('check', {}), meineFarben: store.get('meineFarben', []) }, null, 1));
 $('gImport').onclick = () => $('gDatei').click();
 $('gDatei').onchange = async ev => {
   const f = ev.target.files[0]; if (!f) return;
@@ -658,6 +658,7 @@ $('gDatei').onchange = async ev => {
     const neu = logLaden().concat(j.log.filter(x => x && x.id && !ids.has(x.id)));
     neu.sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || b.id - a.id);
     store.set('log', neu); logListe();
+    if (Array.isArray(j.meineFarben)) { const mf = store.get('meineFarben', []); j.meineFarben.forEach(c => { if (/^[0-9a-f]{6}$/.test(c) && !mf.includes(c)) mf.push(c); }); store.set('meineFarben', mf); fMeineZeigen(); }
     $('gMsg').textContent = `${neu.length - ids.size} Einträge dazugeladen.`;
   } catch (e) { $('gMsg').textContent = 'Datei nicht lesbar: ' + e.message; }
   ev.target.value = '';
@@ -691,6 +692,33 @@ F_FX.forEach((f, i) => { const b = document.createElement('button'); b.textConte
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => fSend('mode=' + b.dataset.mode));
 $('fPwr').onclick = () => fSend('pwr=1');
 $('fCol').oninput = e => fSend('col=' + e.target.value.slice(1));
+// Eigene Farben im Handy speichern (bleiben auch nach Neustart der App)
+let fLoeschen = false;
+function fMeineZeigen() {
+  const liste = store.get('meineFarben', []), box = $('fMeine'); box.innerHTML = '';
+  liste.forEach(c => {
+    const b = document.createElement('button'); b.className = 'sw'; b.style.background = '#' + c;
+    if (fLoeschen) b.style.outline = '3px dashed #ff4a3d';
+    b.setAttribute('aria-label', 'Meine Farbe #' + c);
+    b.onclick = () => {
+      if (fLoeschen) { store.set('meineFarben', store.get('meineFarben', []).filter(x => x !== c)); fMeineZeigen(); return; }
+      $('fCol').value = '#' + c; fSend('col=' + c);
+    };
+    box.appendChild(b);
+  });
+  $('fColDel').classList.toggle('on', fLoeschen);
+  $('fColDel').textContent = fLoeschen ? 'Fertig mit Löschen' : 'Farben löschen';
+  $('fColDel').style.display = liste.length || fLoeschen ? '' : 'none';
+  $('fMeineInfo').textContent = fLoeschen ? 'Tippe auf eine Farbe, um sie zu löschen.'
+    : liste.length ? 'Tippen = Farbe einschalten.' : 'Noch keine Farben gespeichert. Farbe oben einstellen und auf „Farbe speichern“ tippen.';
+}
+$('fColSave').onclick = () => {
+  const c = $('fCol').value.slice(1).toLowerCase(), liste = store.get('meineFarben', []);
+  if (!liste.includes(c)) { liste.push(c); store.set('meineFarben', liste); }
+  fLoeschen = false; fMeineZeigen();
+};
+$('fColDel').onclick = () => { fLoeschen = !fLoeschen; fMeineZeigen(); };
+fMeineZeigen();
 [['fRed', 'red'], ['fFlat', 'flat'], ['fBri', 'bri'], ['fSpd', 'spd'], ['fBlk', 'blk'], ['fWork', 'work']].forEach(([id, k]) => $(id).onchange = e => fSend(k + '=' + e.target.value));
 $('fConn').onclick = async () => {
   if (!navigator.bluetooth) { $('fStatus').textContent = 'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nehmen.'; return; }
