@@ -682,7 +682,7 @@ function fZeige(s) {
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', s.on && +b.dataset.mode === s.mode));
   document.querySelector('[data-mode="3"]').style.display = (fCmd && s.work === undefined) ? 'none' : '';   // alte Firmware kennt kein Arbeitslicht
   for (let i = 0; i < 4; i++) $('fM' + i).style.display = (!fCmd || s.mode === i) ? '' : 'none';
-  $('fRed').value = s.red; $('fFlat').value = s.flat; $('fBri').value = s.bri; $('fSpd').value = s.spd; $('fBlk').value = s.blk; if (s.work !== undefined) $('fWork').value = s.work;
+  $('fRed').value = s.red; $('fFlat').value = s.flat; $('fBri').value = s.bri; $('fSpd').value = s.spd; fBlinkZeige(); if (s.work !== undefined) $('fWork').value = s.work;
   document.querySelectorAll('#fFx button').forEach((b, i) => b.classList.toggle('on', s.prog === F_FARBEN.length + i));
   $('fPwr').textContent = s.on ? 'Ausschalten' : 'Einschalten';
   $('pFlat').hidden = false; $('pFlat').textContent = 'Flatpanel ' + (s.on ? ['Rot', 'Flat', 'Licht', 'Arbeitslicht'][s.mode] : 'aus');
@@ -719,7 +719,47 @@ $('fColSave').onclick = () => {
 };
 $('fColDel').onclick = () => { fLoeschen = !fLoeschen; fMeineZeigen(); };
 fMeineZeigen();
-[['fRed', 'red'], ['fFlat', 'flat'], ['fBri', 'bri'], ['fSpd', 'spd'], ['fBlk', 'blk'], ['fWork', 'work']].forEach(([id, k]) => $(id).onchange = e => fSend(k + '=' + e.target.value));
+[['fRed', 'red'], ['fFlat', 'flat'], ['fBri', 'bri'], ['fSpd', 'spd'], ['fWork', 'work']].forEach(([id, k]) => $(id).onchange = e => fSend(k + '=' + e.target.value));
+// Blinkzeiten: An und Aus getrennt als Zahl, wahlweise in ms oder s.
+// Neue Firmware meldet ton/toff (ms, 10 bis 60000). Alte Firmware kennt nur blk (An = Aus, 50 bis 1000 ms, wird vom Tempo mit verändert).
+function fNeueBlinkFw() { return !fState || fState.ton !== undefined; }
+function fZeitTxt(ms) {
+  if (fEinheit === 's') return de(ms / 1000, ms % 1000 === 0 ? 0 : ms % 100 === 0 ? 1 : ms % 10 === 0 ? 2 : 3) + ' s';
+  return Math.round(ms) + ' ms';
+}
+function fEingabe(ms) { return fEinheit === 's' ? String(+(ms / 1000).toFixed(3)).replace('.', ',') : String(Math.round(ms)); }
+function fBlinkZeiten() {
+  if (!fState) return null;
+  if (fState.ton !== undefined) return { an: fState.ton, aus: fState.toff };
+  const ms = fState.blk * 100 / (fState.spd || 100);     // alte Firmware: Tempo staucht auch das Blinken
+  return { an: ms, aus: ms };
+}
+function fBlinkZeige() {
+  const neu = fNeueBlinkFw(), z = fBlinkZeiten();
+  document.querySelectorAll('.fEin').forEach(e => e.textContent = fEinheit);
+  $('fEinMs').classList.toggle('on', fEinheit === 'ms'); $('fEinS').classList.toggle('on', fEinheit === 's');
+  $('fToffBox').style.display = neu ? '' : 'none';
+  document.querySelector('label[for="fTon"]').firstChild.textContent = neu ? 'An (' : 'An = Aus (';
+  if (!z) { $('fBlkInfo').textContent = ''; $('fBlkHinweis').textContent = 'Nach dem Verbinden steht hier, wie lange das Panel an und aus ist.'; return; }
+  if (document.activeElement !== $('fTon')) $('fTon').value = fEingabe(neu ? z.an : fState.blk);
+  if (document.activeElement !== $('fToff')) $('fToff').value = fEingabe(z.aus);
+  const takt = z.an + z.aus;
+  $('fBlkInfo').textContent = `${fZeitTxt(z.an)} an · ${fZeitTxt(z.aus)} aus`;
+  $('fBlkHinweis').textContent = (takt > 0 ? `Ein Blinker dauert ${fZeitTxt(takt)} (${de(1000 / takt, 1000 / takt >= 10 ? 0 : 1)} pro Sekunde). ` : '')
+    + (neu ? 'Erlaubt sind 10 ms bis 60 s.' : 'Diese Firmware kann nur An = Aus (50 bis 1000 ms, das Tempo verändert es mit). Für getrennte Zeiten die neue Flatpanel-Firmware aufspielen.');
+}
+function fBlinkSenden(id) {
+  const roh = $(id).value.replace(',', '.'); if (roh === '' || isNaN(+roh)) { fBlinkZeige(); return; }
+  let ms = Math.round(+roh * (fEinheit === 's' ? 1000 : 1));
+  if (fNeueBlinkFw()) { ms = Math.min(60000, Math.max(10, ms)); fSend((id === 'fTon' ? 'ton=' : 'toff=') + ms); }
+  else fSend('blk=' + Math.min(1000, Math.max(50, ms)));
+  $(id).value = fEingabe(ms); $(id).blur();
+}
+let fEinheit = store.get('blinkEinheit', 'ms');
+$('fTon').onchange = () => fBlinkSenden('fTon');
+$('fToff').onchange = () => fBlinkSenden('fToff');
+[['fEinMs', 'ms'], ['fEinS', 's']].forEach(([id, e]) => $(id).onclick = () => { fEinheit = e; store.set('blinkEinheit', e); $('fTon').blur(); $('fToff').blur(); fBlinkZeige(); });
+fBlinkZeige();
 $('fConn').onclick = async () => {
   if (!navigator.bluetooth) { $('fStatus').textContent = 'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nehmen.'; return; }
   try {

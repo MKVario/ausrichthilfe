@@ -325,8 +325,15 @@
     <div id="fMeineInfo" class="small"></div>
     <div class="lab" style="margin-top:.5rem">Effekte</div><div class="wrap" id="fFx"></div>
     <label class="f">Helligkeit (0 = am hellsten)</label><input type="range" id="fBri" min="0" max="3" value="1">
-    <label class="f">Tempo Effekte (%)</label><input type="range" id="fSpd" min="25" max="400" step="25" value="100">
-    <label class="f">Blinklänge (ms)</label><input type="range" id="fBlk" min="50" max="1000" step="50" value="250">
+    <label class="f">Tempo Regenbogen und Stroboskop (%)</label><input type="range" id="fSpd" min="25" max="400" step="25" value="100">
+    <div class="lab" style="margin-top:.5rem">Blinkzeiten (Blinken weiß und bunt)</div>
+    <div class="wrap" style="margin:.3rem 0"><button id="fEinMs">ms</button><button id="fEinS">s</button></div>
+    <div class="row" style="gap:8px">
+      <div style="flex:1"><label class="f" for="fTon">An (<span class="fEin">ms</span>)</label><input type="text" id="fTon" inputmode="decimal" style="width:100%"></div>
+      <div style="flex:1" id="fToffBox"><label class="f" for="fToff">Aus (<span class="fEin">ms</span>)</label><input type="text" id="fToff" inputmode="decimal" style="width:100%"></div>
+    </div>
+    <div id="fBlkInfo" class="mid" style="margin-top:.4rem"></div>
+    <div id="fBlkHinweis" class="small"></div>
   </div>
   <div class="card" id="fM3">
     <label class="f">Helligkeit Arbeitslicht (rechts = am hellsten)</label><input type="range" id="fWork" min="0" max="4" value="2">
