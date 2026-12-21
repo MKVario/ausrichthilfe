@@ -199,7 +199,7 @@ function zeigeZiele() {
 $('nurSicht').onchange = zeigeZiele;
 function zielInRechner(z, e) {
   $('bObj').value = e.o; belichtungObjektiv(true);
-  $('bF').value = e.f; blendeGewaehlt = false;
+  $('bF').value = e.f; blendeGewaehlt = false; flatMerken = true;
   $('bZiel').value = ZIELE.indexOf(ZIELE.find(x => x.name === z.name));
   $('bAusr').value = e.polsucher ? '5' : '30';
   $('bGesamt').value = String(e.gesamt);
@@ -457,7 +457,18 @@ function belichtungObjektiv(neu) {
   s.disabled = ob.min === ob.max;
   belichtung();
 }
-let belErgebnis = null, blendeGewaehlt = false;
+let belErgebnis = null, blendeGewaehlt = false, flatMerken = false;   // flatMerken: Blende wurde vom Nutzer gewaehlt, fuer die Flats merken
+// Flat-Einstellung zur Blende der Sternbilder: Panel FP2, ISO 100, Ziel etwa 35 % im RAW.
+// FLAT_HELL = FLAT_LEVELS der Firmware (Stufe 0 bis 7). FLAT_ZIEL = Helligkeit * Zeit / Blende² aus den Test-Flats (f/8, Stufe 1, 1/30 s ergab 27 %).
+const FLAT_HELL = [80, 56, 40, 28, 20, 14, 10, 7], FLAT_ZEITEN = [30, 25, 20, 15, 13, 10, 8, 6, 5, 4], FLAT_ZIEL = 0.0372;
+function flatEinstellung(N) {
+  const nenner = h => h / (N * N * FLAT_ZIEL);       // passende Zeit = 1/nenner s
+  // hellste Stufe, bei der die Zeit nicht kuerzer als etwa 1/30 s wird (kuerzer ist nicht auf Streifen geprueft)
+  let stufe = FLAT_HELL.findIndex(h => nenner(h) <= 35); if (stufe < 0) stufe = FLAT_HELL.length - 1;
+  const n = nenner(FLAT_HELL[stufe]);
+  const zeit = FLAT_ZEITEN.reduce((a, b) => Math.abs(Math.log(b / n)) < Math.abs(Math.log(a / n)) ? b : a);
+  return { stufe, zeit };
+}
 // Belichtung fuer Brennweite f, Blende N, Deklination dec, Einnord-Fehler (Bogenminuten), Kamera-Hoechstzeit
 // Z50 II: ohne 'Verlaengerte Belichtungszeiten (M)' hoechstens 30 s (danach nur Bulb/Time ohne Intervall-Timer)
 function rechne(f, N, dec, fehler, kamMax) {
@@ -512,15 +523,18 @@ function belichtung() {
   $('bIso').textContent = `${iso} (ohne Nomad: 3200–6400)`;
   $('bU2').textContent = `${zeitTxt(u2)}, ISO 3200`;
   const ges = +$('bGesamt').value * 60, anz = Math.ceil(ges / start);
-  $('bAnzahl').textContent = `= ${anz} Bilder à ${zeitTxt(start)} (Intervall-Timer), dazu 15–20 Darks und 20–30 Flats.`;
+  $('bAnzahl').textContent = `= ${anz} Bilder à ${zeitTxt(start)} (Intervall-Timer), dazu 15–20 Darks, 20–30 Flats und 20–30 Flat-Darks.`;
+  const fl = flatEinstellung(N);
+  $('bFlat').textContent = `Flats bei f/${de(N)}: Flat-Stufe ${fl.stufe}, 1/${fl.zeit} s, ISO 100 (Ablauf im Tab Flatpanel).`;
+  if (flatMerken) { flatMerken = false; store.set('flatBlende', N); flatEmpfehlung(); }
   belErgebnis = { f, N, t: start, iso, anz, ziel: zi === '' ? '' : ZIELE[+zi].name };
 }
-$('bObj').onchange = () => belichtungObjektiv(true);
-['bF'].forEach(id => $(id).oninput = belichtung);
+$('bObj').onchange = () => { flatMerken = true; belichtungObjektiv(true); };
+$('bF').oninput = () => { flatMerken = true; belichtung(); };
 ['bZiel', 'bAusr', 'bGesamt'].forEach(id => $(id).onchange = belichtung);
 $('bLang').checked = store.get('bLang', true);
 $('bLang').onchange = () => { store.set('bLang', $('bLang').checked); belichtung(); };
-$('bBlende').onchange = () => { blendeGewaehlt = true; belichtung(); };
+$('bBlende').onchange = () => { blendeGewaehlt = true; flatMerken = true; belichtung(); };
 $('bLog').onclick = () => {
   if (!belErgebnis) return;
   logFormLeeren();
@@ -544,7 +558,7 @@ const CHECK = [
     'Modus M, RAW, Bildstabilisator aus', 'Fokus manuell (MF), Weißabgleich ca. 4000 K', 'Selbstauslöser 2 s oder Intervall-Timer, Display dunkel',
     'Fokus an hellem Stern (Lupe / Bahtinov), Ring mit Klebeband sichern', 'Heizband an', 'Probebild: in die Ecken zoomen, Sterne rund?']],
   ['Am Ende', [
-    'Darks: Deckel drauf, gleiche Zeit und ISO, 15–20 Bilder', 'Flats mit dem Flatpanel, Fokus nicht verstellen', 'Logbuch-Eintrag gemacht',
+    'Darks: Deckel drauf, gleiche Zeit und ISO, 15–20 Bilder', 'Flats mit dem Flatpanel (Tab Flatpanel): ISO 100, Fokus und Blende nicht verstellen, Hälfte mit Panel um 180° gedreht', 'Flat-Darks: Deckel drauf, gleiche Zeit und ISO wie die Flats, 20–30 Bilder', 'Logbuch-Eintrag gemacht',
     'Nomad und Ausrichthilfe aus', 'Objektivdeckel erst drauf, wenn das Objektiv trocken ist']]
 ];
 function checkliste() {
@@ -682,6 +696,7 @@ function fZeige(s) {
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', s.on && +b.dataset.mode === s.mode));
   document.querySelector('[data-mode="3"]').style.display = (fCmd && s.work === undefined) ? 'none' : '';   // alte Firmware kennt kein Arbeitslicht
   for (let i = 0; i < 4; i++) $('fM' + i).style.display = (!fCmd || s.mode === i) ? '' : 'none';
+  $('fEmpf').style.display = (!fCmd || s.mode < 2) ? '' : 'none';   // auch bei Rot zeigen, damit startet das Panel
   $('fRed').value = s.red; $('fFlat').value = s.flat; $('fBri').value = s.bri; $('fSpd').value = s.spd; fBlinkZeige(); if (s.work !== undefined) $('fWork').value = s.work;
   document.querySelectorAll('#fFx button').forEach((b, i) => b.classList.toggle('on', s.prog === F_FARBEN.length + i));
   $('fPwr').textContent = s.on ? 'Ausschalten' : 'Einschalten';
@@ -690,6 +705,20 @@ function fZeige(s) {
 F_FARBEN.forEach((c, i) => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = '#' + c; b.setAttribute('aria-label', 'Farbe ' + (i + 1)); b.onclick = () => fSend('prog=' + i); $('fFarben').appendChild(b); });
 F_FX.forEach((f, i) => { const b = document.createElement('button'); b.textContent = f; b.onclick = () => fSend('prog=' + (F_FARBEN.length + i)); $('fFx').appendChild(b); });
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => fSend('mode=' + b.dataset.mode));
+// Empfohlene Flat-Einstellung, Blende kommt aus dem Belichtungsrechner (gemerkt) oder von Hand
+function flatEmpfehlung() {
+  const N = store.get('flatBlende', 2.8), liste = [...new Set([...BLENDEN, N])].sort((a, b) => a - b), e = flatEinstellung(N);
+  $('fN').innerHTML = liste.map(n => `<option value="${n}">f/${de(n)}</option>`).join(''); $('fN').value = N;
+  $('fEmpfTxt').textContent = `Stufe ${e.stufe} · 1/${e.zeit} s · ISO 100`;
+  $('fEmpfAn').textContent = `Flat mit Stufe ${e.stufe} einschalten`;
+  $('fTab').innerHTML = '<tr><th>Blende</th><th class="num">Stufe</th><th class="num">Zeit</th></tr>' + liste.map(n => {
+    const x = flatEinstellung(n);
+    return `<tr class="${n === N ? 'gut' : ''}"><td>f/${de(n)}</td><td class="num">${x.stufe}</td><td class="num">1/${x.zeit} s</td></tr>`;
+  }).join('');
+}
+$('fN').onchange = () => { store.set('flatBlende', +$('fN').value); flatEmpfehlung(); };
+$('fEmpfAn').onclick = () => fSend('flat=' + flatEinstellung(store.get('flatBlende', 2.8)).stufe + '&mode=1');
+flatEmpfehlung();
 $('fPwr').onclick = () => fSend('pwr=1');
 $('fCol').oninput = e => fSend('col=' + e.target.value.slice(1));
 // Eigene Farben im Handy speichern (bleiben auch nach Neustart der App)

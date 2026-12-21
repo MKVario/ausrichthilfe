@@ -129,7 +129,7 @@ Oben wählst du den **Standort** (GPS vom Handy oder ein fester Ort). Alle Berei
 - **Temperatur und Luftdruck** (Barometer BMP180 auf dem GY-87) stehen unter dem Akku. Die Temperatur wird beim Logbuch-Eintrag automatisch eingetragen, so findest du später passende Darks. Sie wird im Gehäuse gemessen und liegt darum etwas über der Außentemperatur. Der Luftdruck-Trend über 3 Stunden ist eine einfache Wetterwarnung: Fällt er um 3 hPa oder mehr, kommen oft Wolken. Den Trend gibt es nach etwa 40 Minuten Laufzeit. Feuchte misst der BMP180 nicht, eine Tauwarnung gibt es also nicht.
 - **Checkliste:** Packen, Aufbau, Kamera, Ende der Nacht zum Abhaken. Bleibt gespeichert, „Neue Nacht“ entfernt alle Haken.
 - **Logbuch:** pro Aufnahme Ziel, Ort, Brennweite, Blende, Zeit, ISO, Anzahl, Darks/Flats, Notiz. Bleibt auf dem Handy. „Als Tabelle teilen“ gibt eine CSV-Datei für Excel/Google Tabellen, „Sicherung“ eine Datei zum Ablegen in Google Drive, die du mit „Sicherung einspielen“ wieder laden kannst.
-- **Flatpanel:** steuert das Flatpanel per Bluetooth (Rot, Flat-Stufe, Lightpainting-Farben und Effekte). Braucht die neue Flatpanel-Firmware. Beide Geräte können gleichzeitig verbunden sein.
+- **Flatpanel:** steuert das Flatpanel per Bluetooth (Rot, Flat-Stufe, Lightpainting-Farben und Effekte). Zeigt zur Blende der Sternbilder die passende Flat-Stufe und Belichtungszeit (ISO 100) und stellt sie auf Knopfdruck ein. Braucht die neue Flatpanel-Firmware. Beide Geräte können gleichzeitig verbunden sein.
 
 Die Firmware braucht dafür das Partitionsschema **„Minimal SPIFFS (1.9MB APP with OTA)“** (Arduino-IDE: Werkzeuge > Partition Scheme; PlatformIO ist schon eingestellt), sonst passt WLAN + Bluetooth nicht in den Speicher.
 
