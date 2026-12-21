@@ -458,13 +458,13 @@ function belichtungObjektiv(neu) {
   belichtung();
 }
 let belErgebnis = null, blendeGewaehlt = false, flatMerken = false;   // flatMerken: Blende wurde vom Nutzer gewaehlt, fuer die Flats merken
-// Flat-Einstellung zur Blende der Sternbilder: Panel FP2 mit mittlerer Streuscheibe, ISO 100, Ziel etwa 35 % im RAW.
-// FLAT_HELL = FLAT_LEVELS der Firmware (Stufe 0 bis 7). FLAT_ZIEL aus den Test-Flats: Stufe 5 bei f/2,8 bzw. Stufe 3 bei f/4 mit 1/30 s.
-const FLAT_HELL = [80, 56, 40, 28, 20, 14, 10, 7], FLAT_ZEITEN = [30, 25, 20, 15, 13, 10, 8, 6, 5, 4], FLAT_ZIEL = 0.0595;
+// Flat-Einstellung zur Blende der Sternbilder: Panel FP2, ISO 100, Ziel etwa 35 % im RAW.
+// FLAT_HELL = FLAT_LEVELS der Firmware (Stufe 0 bis 7). FLAT_ZIEL = Helligkeit * Zeit / Blende² aus den Test-Flats (f/8, Stufe 1, 1/30 s ergab 27 %).
+const FLAT_HELL = [80, 56, 40, 28, 20, 14, 10, 7], FLAT_ZEITEN = [30, 25, 20, 15, 13, 10, 8, 6, 5, 4], FLAT_ZIEL = 0.0372;
 function flatEinstellung(N) {
   const nenner = h => h / (N * N * FLAT_ZIEL);       // passende Zeit = 1/nenner s
   // hellste Stufe, bei der die Zeit nicht kuerzer als etwa 1/30 s wird (kuerzer ist nicht auf Streifen geprueft)
-  let stufe = FLAT_HELL.findIndex(h => nenner(h) <= 34); if (stufe < 0) stufe = FLAT_HELL.length - 1;
+  let stufe = FLAT_HELL.findIndex(h => nenner(h) <= 35); if (stufe < 0) stufe = FLAT_HELL.length - 1;
   const n = nenner(FLAT_HELL[stufe]);
   const zeit = FLAT_ZEITEN.reduce((a, b) => Math.abs(Math.log(b / n)) < Math.abs(Math.log(a / n)) ? b : a);
   return { stufe, zeit };
@@ -558,7 +558,7 @@ const CHECK = [
     'Modus M, RAW, Bildstabilisator aus', 'Fokus manuell (MF), Weißabgleich ca. 4000 K', 'Selbstauslöser 2 s oder Intervall-Timer, Display dunkel',
     'Fokus an hellem Stern (Lupe / Bahtinov), Ring mit Klebeband sichern', 'Heizband an', 'Probebild: in die Ecken zoomen, Sterne rund?']],
   ['Am Ende', [
-    'Darks: Deckel drauf, gleiche Zeit und ISO, 15–20 Bilder', 'Flats mit dem Flatpanel (Tab Flatpanel): mittlere Scheibe drin, ISO 100, Fokus und Blende nicht verstellen, Hälfte mit Panel um 180° gedreht', 'Flat-Darks: Deckel drauf, gleiche Zeit und ISO wie die Flats, 20–30 Bilder', 'Logbuch-Eintrag gemacht',
+    'Darks: Deckel drauf, gleiche Zeit und ISO, 15–20 Bilder', 'Flats mit dem Flatpanel (Tab Flatpanel): ISO 100, Fokus und Blende nicht verstellen, Hälfte mit Panel um 180° gedreht', 'Flat-Darks: Deckel drauf, gleiche Zeit und ISO wie die Flats, 20–30 Bilder', 'Logbuch-Eintrag gemacht',
     'Nomad und Ausrichthilfe aus', 'Objektivdeckel erst drauf, wenn das Objektiv trocken ist']]
 ];
 function checkliste() {
