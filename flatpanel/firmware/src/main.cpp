@@ -10,6 +10,7 @@
 // Handy: WLAN "Flatpanel" (Passwort unten) verbinden, die Steuerseite oeffnet sich meist von selbst,
 //        sonst im Browser http://192.168.4.1 aufrufen. Keine App noetig. Der Taster funktioniert weiter.
 //        "WLAN aus" auf der Seite schaltet das Funkmodul ab (Strom sparen); naechstes Einstecken = wieder an.
+// Arbeitslicht (weiss, hell) und getrennte Blink-Zeiten An/Aus gibt es nur ueber die App bzw. die WLAN-Seite.
 // Bluetooth: die Ausrichthilfe-App (Tab Flatpanel) steuert dasselbe per Bluetooth LE, ohne WLAN-Wechsel am Handy.
 //        Service 7a1c0101-..., Befehle als Text auf 7a1c0102 (z. B. "mode=1&flat=3"), Zustand als JSON auf 7a1c0103 (Notify).
 // WICHTIG beim Flashen: Partition Scheme "Huge APP (3MB No OTA)" (WLAN + Bluetooth zusammen sind zu gross fuer die Standard-Aufteilung).
@@ -43,15 +44,17 @@ struct Level { uint8_t value; uint8_t stride; };
 const Level FLAT_LEVELS[] = { {255,1}, {160,1}, {100,1}, {64,1}, {64,2}, {40,2}, {40,4}, {24,4} };
 const uint8_t RED_LEVELS[] = { 2, 4, 8, 16, 32, 64 };   // Arbeitslicht rot, 2 = gerade noch sichtbar
 const uint8_t PAINT_BRIGHT[] = { 255, 128, 48, 16 };
+const uint8_t WORK_LEVELS[] = { 24, 64, 128, 192, 255 };  // Arbeitslicht weiss, 4 = am hellsten
 // ------------------------------
 
 CRGB leds[NUM_LEDS];
 Preferences prefs;
 
-enum Mode : uint8_t { MODE_RED, MODE_FLAT, MODE_PAINT, MODE_COUNT };
+enum Mode : uint8_t { MODE_RED, MODE_FLAT, MODE_PAINT, MODE_WORK, MODE_COUNT };
+const uint8_t BUTTON_MODES = 3;   // Taster wechselt nur Rot/Flat/Lightpainting (kein helles Weiss aus Versehen)
 Mode mode = MODE_RED;
 bool powerOn = true;
-uint8_t flatLevel = 3, redLevel = 0, paintProg = 0, paintBright = 1;
+uint8_t flatLevel = 3, redLevel = 0, paintProg = 0, paintBright = 1, workLevel = 2;
 
 const CRGB PAINT_COLORS[] = { CRGB(255,180,120), CRGB::Red, CRGB(255,80,0), CRGB::Yellow, CRGB::Green,
                               CRGB::Cyan, CRGB::Blue, CRGB(160,0,255), CRGB::Magenta };
@@ -62,7 +65,8 @@ const uint8_t N_PAINT = N_COLORS + FX_COUNT + 1;   // letztes Programm = eigene 
 const uint8_t PROG_CUSTOM = N_COLORS + FX_COUNT;
 CRGB customColor = CRGB(255, 120, 0);
 uint16_t fxSpeed = 100;          // Prozent, 25..400
-uint16_t blinkMs = 250;         // Blinklaenge fuer Strichlinien
+uint32_t blinkOn = 250, blinkOff = 250;   // Blinken: so lange an / so lange aus (ms), fuer Strichlinien
+const uint32_t BLINK_MIN = 10, BLINK_MAX = 60000;
 bool wifiOn = true;
 
 template <typename T, size_t N> constexpr size_t countOf(const T (&)[N]) { return N; }
@@ -99,20 +103,29 @@ void render() {
       if (paintProg < N_COLORS) { fill_solid(leds, NUM_LEDS, PAINT_COLORS[paintProg]); break; }
       if (paintProg == PROG_CUSTOM) { fill_solid(leds, NUM_LEDS, customColor); break; }
       uint8_t fx = paintProg - N_COLORS;
+      if (fx == FX_BLINK || fx == FX_BLINK_COLORS) {     // feste Zeiten in ms, Tempo wirkt hier nicht
+        uint32_t takt = blinkOn + blinkOff, phase = t % takt;
+        CRGB c = (fx == FX_BLINK) ? CRGB::White : CRGB(CHSV((t / takt) * 40, 255, 255));
+        fill_solid(leds, NUM_LEDS, phase < blinkOn ? c : CRGB::Black);
+        break;
+      }
       t = (uint32_t)((uint64_t)t * fxSpeed / 100);
       if (fx == FX_FADE)        fill_solid(leds, NUM_LEDS, CHSV((t / 40) & 0xFF, 255, 255));        // Regenbogen-Verlauf ~10 s
-      else if (fx == FX_BLINK)  fill_solid(leds, NUM_LEDS, ((t / blinkMs) & 1) ? CRGB::White : CRGB::Black); // Strichlinie
-      else if (fx == FX_BLINK_COLORS) fill_solid(leds, NUM_LEDS, ((t / blinkMs) & 1) ? CRGB(CHSV((t / (2 * blinkMs)) * 40, 255, 255)) : CRGB::Black);
       else if (fx == FX_BREATHE) fill_solid(leds, NUM_LEDS, CRGB(255, 180, 120).nscale8(beatsin8(20, 5, 255)));
       else if (fx == FX_STROBE)  fill_solid(leds, NUM_LEDS, ((t % 100) < 15) ? CRGB::White : CRGB::Black);
       break;
     }
+    case MODE_WORK:
+      FastLED.setBrightness(WORK_LEVELS[workLevel]);
+      fill_solid(leds, NUM_LEDS, CRGB(255, 220, 180));
+      break;
     default: break;
   }
   FastLED.show();
 }
 
 void saveFlat() { prefs.putUChar("flat", flatLevel); }
+void saveBlink() { prefs.putUInt("ton", blinkOn); prefs.putUInt("toff", blinkOff); }   // Blinkzeiten bleiben nach dem Ausstecken
 
 void onShort() {
   if (!powerOn) return;
@@ -128,7 +141,7 @@ void onDouble() {
 }
 void onLong() {
   if (!powerOn) return;
-  mode = Mode((mode + 1) % MODE_COUNT);
+  mode = Mode((mode + 1) % BUTTON_MODES);
   indicate(mode + 1, mode == MODE_RED ? CRGB(24, 0, 0) : CRGB(12, 12, 12));
 }
 void onVeryLong() {
@@ -157,7 +170,7 @@ void pollButton() {
     if (!longFired && now - tDown > LONG_MS && powerOn) { longFired = true; pendingShort = false; onLong(); }
     if (!vlongFired && now - tDown > VLONG_MS) {
       vlongFired = true;
-      if (longFired && powerOn) mode = Mode((mode + MODE_COUNT - 1) % MODE_COUNT); // Moduswechsel von eben zuruecknehmen
+      if (longFired && powerOn) mode = Mode((mode + BUTTON_MODES - 1) % BUTTON_MODES); // Moduswechsel von eben zuruecknehmen
       longFired = true; onVeryLong();
     }
   }
@@ -176,36 +189,39 @@ h1{font-size:20px}button{background:#300;color:#e44;border:1px solid #622;border
 button.on{background:#822;color:#fff}.row{margin:12px 0}input[type=range]{width:100%}label{display:block;margin-top:8px}
 .sw{width:36px;height:36px;min-width:0;padding:0;border-radius:50%}</style></head><body>
 <h1>Flatpanel</h1>
-<div class="row" id="modes"><button data-m="0">Rot</button><button data-m="1">Flat</button><button data-m="2">Lightpainting</button></div>
+<div class="row" id="modes"><button data-m="0">Rot</button><button data-m="1">Flat</button><button data-m="2">Lightpainting</button><button data-m="3">Arbeitslicht</button></div>
 <div id="m0"><label>Helligkeit Rot</label><input type="range" id="red" min="0" max="5"></div>
 <div id="m1"><label>Flat-Stufe (0 = hellste)</label><input type="range" id="flat" min="0" max="7"></div>
 <div id="m2"><div class="row" id="sw"></div>
 <label>Eigene Farbe</label><input type="color" id="col" value="#ff7800">
 <div class="row" id="fx"></div>
 <label>Helligkeit</label><input type="range" id="bri" min="0" max="3">
-<label>Tempo Effekte (%)</label><input type="range" id="spd" min="25" max="400" step="25">
-<label>Blinklänge (ms)</label><input type="range" id="blk" min="50" max="1000" step="50"></div>
+<label>Tempo Regenbogen/Stroboskop (%)</label><input type="range" id="spd" min="25" max="400" step="25">
+<label>Blinken: an (ms)</label><input type="number" id="ton" min="10" max="60000">
+<label>Blinken: aus (ms)</label><input type="number" id="toff" min="10" max="60000"></div>
+<div id="m3"><label>Helligkeit Arbeitslicht (rechts = hellste)</label><input type="range" id="work" min="0" max="4"></div>
 <div class="row"><button id="pwr">Aus/An</button><button id="wifi">WLAN aus</button></div>
 <script>
 const C=["ffb478","ff0000","ff5000","ffff00","00ff00","00ffff","0000ff","a000ff","ff00ff"],F=["Regenbogen","Blinken weiß","Blinken bunt","Atmen","Stroboskop"];
 let S={};const $=i=>document.getElementById(i);
 function set(q){fetch("/set?"+q).then(r=>r.json()).then(show)}
 function show(s){S=s;document.querySelectorAll("#modes button").forEach(b=>b.className=(b.dataset.m==s.mode?"on":""));
-for(let i=0;i<3;i++)$("m"+i).style.display=(s.mode==i?"":"none");$("red").value=s.red;$("flat").value=s.flat;$("bri").value=s.bri;$("spd").value=s.spd;$("blk").value=s.blk;
+for(let i=0;i<4;i++)$("m"+i).style.display=(s.mode==i?"":"none");$("red").value=s.red;$("flat").value=s.flat;$("bri").value=s.bri;$("spd").value=s.spd;$("ton").value=s.ton;$("toff").value=s.toff;$("work").value=s.work;
 document.querySelectorAll("#fx button").forEach((b,i)=>b.className=(s.prog==C.length+i?"on":""));}
 document.querySelectorAll("#modes button").forEach(b=>b.onclick=()=>set("mode="+b.dataset.m));
 C.forEach((c,i)=>{let b=document.createElement("button");b.className="sw";b.style.background="#"+c;b.onclick=()=>set("prog="+i);$("sw").appendChild(b)});
 F.forEach((f,i)=>{let b=document.createElement("button");b.textContent=f;b.onclick=()=>set("prog="+(C.length+i));$("fx").appendChild(b)});
 $("col").oninput=e=>set("col="+e.target.value.slice(1));
-["red","flat","bri","spd","blk"].forEach(k=>$(k).onchange=e=>set(k+"="+e.target.value));
+["red","flat","bri","spd","ton","toff","work"].forEach(k=>$(k).onchange=e=>set(k+"="+e.target.value));
 $("pwr").onclick=()=>set("pwr=1");$("wifi").onclick=()=>{if(confirm("WLAN ausschalten? Wieder an nach neuem Einstecken."))set("wifi=0")};
 fetch("/state").then(r=>r.json()).then(show);
 </script></body></html>)HTML";
 
 String stateJson() {
-  char b[160];
-  snprintf(b, sizeof(b), "{\"mode\":%d,\"on\":%d,\"red\":%d,\"flat\":%d,\"prog\":%d,\"bri\":%d,\"spd\":%d,\"blk\":%d}",
-           (int)mode, (int)powerOn, redLevel, flatLevel, paintProg, paintBright, fxSpeed, blinkMs);
+  char b[220];
+  snprintf(b, sizeof(b), "{\"mode\":%d,\"on\":%d,\"red\":%d,\"flat\":%d,\"prog\":%d,\"bri\":%d,\"spd\":%d,\"blk\":%u,\"ton\":%u,\"toff\":%u,\"work\":%d}",
+           (int)mode, (int)powerOn, redLevel, flatLevel, paintProg, paintBright, fxSpeed,
+           (unsigned)blinkOn, (unsigned)blinkOn, (unsigned)blinkOff, workLevel);
   return String(b);
 }
 
@@ -219,7 +235,10 @@ void applyArg(const String &k, const String &v) {
   else if (k == "col")  { customColor = CRGB(strtoul(v.c_str(), nullptr, 16)); paintProg = PROG_CUSTOM; mode = MODE_PAINT; powerOn = true; }
   else if (k == "bri")  paintBright = constrain((int)v.toInt(), 0, (int)countOf(PAINT_BRIGHT) - 1);
   else if (k == "spd")  fxSpeed = constrain((int)v.toInt(), 25, 400);
-  else if (k == "blk")  blinkMs = constrain((int)v.toInt(), 50, 1000);
+  else if (k == "blk")  blinkOn = blinkOff = (uint32_t)constrain(v.toInt(), (long)BLINK_MIN, (long)BLINK_MAX);   // alt: An = Aus
+  else if (k == "ton")  { blinkOn  = (uint32_t)constrain(v.toInt(), (long)BLINK_MIN, (long)BLINK_MAX); saveBlink(); }
+  else if (k == "toff") { blinkOff = (uint32_t)constrain(v.toInt(), (long)BLINK_MIN, (long)BLINK_MAX); saveBlink(); }
+  else if (k == "work") { workLevel = constrain((int)v.toInt(), 0, (int)countOf(WORK_LEVELS) - 1); mode = MODE_WORK; powerOn = true; }
   else if (k == "pwr")  onVeryLong();
   else if (k == "wifi") wifiOffRequested = true;
 }
@@ -308,6 +327,8 @@ void setup() {
   FastLED.setDither(0);                      // kein zeitliches Dithering (wichtig fuer gleichmaessige Flats)
   prefs.begin("panel", false);
   flatLevel = prefs.getUChar("flat", 3) % countOf(FLAT_LEVELS);
+  blinkOn  = constrain(prefs.getUInt("ton", 250), BLINK_MIN, BLINK_MAX);
+  blinkOff = constrain(prefs.getUInt("toff", 250), BLINK_MIN, BLINK_MAX);
   render();
   startWifi();
   bleInit();
