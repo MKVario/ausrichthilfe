@@ -167,7 +167,7 @@ Menü → **Fernauslöser**. Das Gerät gibt sich per Bluetooth als Nikon-Fernbe
 
 **Einmal koppeln:** An der Kamera die Bluetooth-Verbindung zum Handy ausschalten, Flugmodus aus. Dann Netzwerkmenü → „Funkfernst.optionen (ML-L7)“ → „Funkfernsteuerung speichern“, während am Gerät das Menü Fernauslöser offen ist. Oben steht erst „Nicht gekoppelt“, dann „Verbunden“. Die Kamera merkt sich nur eine Fernbedienung.
 
-**Einstellen:** kurz = Wert ändern, lang = nächster Punkt. Auf STARTEN: lang = Start.
+**Einstellen:** kurz = nächster Punkt, lang = Punkt öffnen. Im geöffneten Punkt (Wert hell hinterlegt): kurz = Wert ändern, lang = fertig. Auf STARTEN: lang = Start.
 - **Modus:** Einzelbild (jeder kurze Druck ein Bild), Bild an Bild, Intervall (mit Pause).
 - **Belichtung:** genau wie an der Kamera einstellen (Modus M, Fokus MF). Die Kamera meldet das Ende der Aufnahme nicht, darum muss das Gerät die Zeit kennen. Kürzer als 1 s: „1 s“ wählen.
 - **Pause, Anzahl** (bis „endlos“), **Start in, Display aus** (10 s bis 5 min oder nie).

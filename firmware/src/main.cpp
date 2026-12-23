@@ -1398,7 +1398,7 @@ void fernSerie() {
   }
 }
 
-// Menue "Fernauslöser". Bei Werten: kurz = aendern, lang = weiter. Bei Aktionen: kurz = weiter, lang = ausfuehren.
+// Menue "Fernauslöser": kurz = naechster Punkt, lang = oeffnen/ausfuehren. Im geoeffneten Punkt: kurz = Wert aendern, lang = fertig.
 void fernausloeser() {
   msg("Fernauslöser", "startet...");
   { FernSet f;
@@ -1407,13 +1407,12 @@ void fernausloeser() {
   u8g2.setContrast(KONTRAST[kontrast < 1 ? kontrast : 1]);   // im Dunkeln nur schwach leuchten
   kamStart();
   enum { P_MODUS, P_BEL, P_PAUSE, P_ANZAHL, P_START, P_AUS, P_LOS, P_KOPPELN, P_ZURUECK, P_N };
-  int sel = P_MODUS; uint32_t letzte = 0;
+  int sel = P_MODUS; bool offen = false; uint32_t letzte = 0;   // offen = Wert wird gerade geaendert
   while (true) {
     bool einzel = fern.modus == MOD_EINZEL;
     bool da[P_N] = {true, !einzel, fern.modus == MOD_INTERVALL, !einzel, !einzel, !einzel, true, true, true};
     int e = btnEvent();
-    bool wert = sel < P_LOS;
-    if (e == 1 && wert) {
+    if (e == 1 && offen) {
       switch (sel) {
         case P_MODUS:  fern.modus = (fern.modus + 1) % MOD_N; break;
         case P_BEL:    fern.bel = (fern.bel + 1) % ANZ(BEL_S); break;
@@ -1422,7 +1421,9 @@ void fernausloeser() {
         case P_START:  fern.start = (fern.start + 1) % ANZ(START_S); break;
         case P_AUS:    fern.aus = (fern.aus + 1) % ANZ(AUS_S); break;
       }
-    } else if (e == 1 || (e == 2 && wert)) {
+    } else if (e == 2 && sel < P_LOS) {
+      offen = !offen;
+    } else if (e == 1) {
       do sel = (sel + 1) % P_N; while (!da[sel]);
     } else if (e == 2 && sel == P_LOS) {
       prefs.putBytes("fern", &fern, sizeof(fern));
@@ -1449,7 +1450,7 @@ void fernausloeser() {
       if (ANZAHL[fern.anzahl]) snprintf(w[P_ANZAHL], 16, "%u", ANZAHL[fern.anzahl]); else snprintf(w[P_ANZAHL], 16, "endlos");
       sekText(w[P_START], 16, START_S[fern.start]);
       if (AUS_S[fern.aus]) sekText(w[P_AUS], 16, AUS_S[fern.aus]); else snprintf(w[P_AUS], 16, "nie");
-      if (melden) Serial.printf("> %s %s\n", name[sel], w[sel]);
+      if (melden) Serial.printf("> %s %s%s\n", name[sel], w[sel], offen ? " (offen)" : "");
       u8g2.clearBuffer(); fernKopf();
       int zeilen = BIG ? P_N : 4, platz = 0, erste = 0;
       for (int i = 0; i <= sel; i++) platz += zeigen[i];
@@ -1462,10 +1463,14 @@ void fernausloeser() {
         int y = 21 + zeile * 11;
         if (i == sel) u8g2.drawUTF8(0, y, ">");
         u8g2.drawUTF8(8, y, name[i]);
-        textRechts(128, y, w[i]);
+        if (i == sel && offen) {   // geoeffneter Wert: dunkle Schrift auf hellem Feld
+          int b = u8g2.getUTF8Width(w[i]);
+          u8g2.drawBox(124 - b, y - 9, b + 4, 11);
+          u8g2.setDrawColor(0); textRechts(126, y, w[i]); u8g2.setDrawColor(1);
+        } else textRechts(128, y, w[i]);
       }
       u8g2.setFont(u8g2_font_5x8_tf);
-      u8g2.drawUTF8(0, BIG ? 126 : 63, sel < P_LOS ? "kurz: ändern lang: weiter" : sel == P_LOS ? "kurz: weiter lang: START" : "kurz: weiter lang: OK");
+      u8g2.drawUTF8(0, BIG ? 126 : 63, offen ? "kurz: ändern lang: fertig" : sel < P_LOS ? "kurz: weiter lang: öffnen" : sel == P_LOS ? "kurz: weiter lang: START" : "kurz: weiter lang: OK");
       u8g2.sendBuffer();
     }
     fernHintergrund();
