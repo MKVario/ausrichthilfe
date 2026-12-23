@@ -111,7 +111,7 @@ So ist das Gehäuse aufgeteilt (von hinten nach vorn): hinten links die USB-C-Ei
 
 Ordner `firmware/`: PlatformIO (`platformio.ini` + `src/main.cpp`) oder Arduino-IDE (`Ausrichthilfe/Ausrichthilfe.ino`, gleicher Code).
 
-Arduino-IDE: Board **„XIAO_ESP32C3“**, Partition Scheme **„Minimal SPIFFS (1.9MB APP with OTA)“**, „USB CDC On Boot: Enabled“. ESP32-Paket (Espressif) **Version 3.3.x**, nicht 4.0 (4.0 hat eine neue Bluetooth-Bibliothek, damit kompiliert der Sketch nicht). Bibliotheken über den Bibliotheksverwalter: **U8g2** (olikraus) und **Adafruit BNO08x** (die braucht es zum Kompilieren auch ohne BNO085). Getestet: kompiliert und geflasht am 1.12.2026 (1,38 MB, 70 % des App-Speichers).
+Arduino-IDE: Board **„XIAO_ESP32C3“**, Partition Scheme **„Minimal SPIFFS (1.9MB APP with OTA)“**, „USB CDC On Boot: Enabled“. ESP32-Paket (Espressif) **Version 3.3.x** (mit 4.0 nicht getestet). Bibliotheken über den Bibliotheksverwalter: **U8g2** (olikraus), **NimBLE-Arduino** (h2zero, Version 2.5.x) und **Adafruit BNO08x** (die braucht es zum Kompilieren auch ohne BNO085). Getestet: kompiliert und geflasht am 1.12.2026 (1,38 MB, 70 % des App-Speichers).
 
 **Steht das Bild auf dem Kopf**, in der Zeile `U8G2_SH1107_128X128_F_HW_I2C u8g2(U8G2_R0, ...` das `U8G2_R0` durch `U8G2_R2` ersetzen (dreht um 180°).
 
@@ -160,6 +160,19 @@ Hauptanzeige: oben die Azimut-Abweichung, unten die Polhöhe. Rechts klein Ist- 
 - **STOERFELD?** blinkt: Feldstärke oder Inklination passt nicht zum Ort. Dann ist Metall in der Nähe (Stativ, Auto, Nomad), oder die Kalibrierung stimmt nicht mehr.
 
 Anzeige **ACHSE**: Hier zeigt die Pfeilspitze auf dem Deckel selbst zum Pol, etwa wenn du das Gerät an eine Kante anlegst. Für die Wiege nimmst du PLATTE.
+
+## Fernauslöser für die Nikon Z50 II
+
+Menü → **Fernauslöser**. Das Gerät gibt sich per Bluetooth als Nikon-Fernbedienung ML-L7 aus. Solange dieses Menü offen ist, ist die Verbindung zur Handy-App getrennt.
+
+**Einmal koppeln:** An der Kamera die Bluetooth-Verbindung zum Handy ausschalten, Flugmodus aus. Dann Netzwerkmenü → „Funkfernst.optionen (ML-L7)“ → „Funkfernsteuerung speichern“, während am Gerät das Menü Fernauslöser offen ist. Oben steht erst „Nicht gekoppelt“, dann „Verbunden“. Die Kamera merkt sich nur eine Fernbedienung.
+
+**Einstellen:** kurz = nächster Punkt, lang = Punkt öffnen. Im geöffneten Punkt (Wert hell hinterlegt): kurz = Wert ändern, lang = fertig. Auf STARTEN: lang = Start.
+- **Modus:** Einzelbild (jeder kurze Druck ein Bild), Bild an Bild, Intervall (mit Pause).
+- **Belichtung:** genau wie an der Kamera einstellen (Modus M, Fokus MF). Die Kamera meldet das Ende der Aufnahme nicht, darum muss das Gerät die Zeit kennen. Kürzer als 1 s: „1 s“ wählen.
+- **Pause, Anzahl** (bis „endlos“), **Start in, Display aus** (10 s bis 5 min oder nie).
+
+**Während der Serie:** „12 von 30“, Restzeit für Bild und Serie, Akkustand. Ist das Display dunkel, weckt ein Druck es nur. Lang drücken stoppt die Serie, das laufende Bild macht die Kamera noch fertig. Bricht die Verbindung ab, wartet das Gerät und holt das Bild nach. Im Modus Einzelbild bleibt das Display an.
 
 ## Anzeige LIBELLE (Stativ leveln)
 

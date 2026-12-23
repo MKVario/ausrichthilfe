@@ -20,6 +20,7 @@
 //           ^  v  = Polhoehe hoeher/tiefer stellen.  "OK" = innerhalb 0.3 Grad.
 //   ZIEL:   wie ACHSE, aber Sollwert = ein Himmelsobjekt (Menue "Ziel"). Braucht die Uhrzeit vom Handy.
 //   Handy:  App (Bluetooth, siehe Ordner app/) schickt GPS-Position und Uhrzeit, zeigt die Werte live.
+//   Fernausloeser (Menue): loest die Nikon Z50 II per Bluetooth aus, einzeln oder als Serie mit Intervall.
 //           Menue "Handy verbinden" -> WLAN "Ausrichthilfe", Browser 192.168.4.1: Firmware-Update (und Uhrzeit/Ort von Hand).
 //
 // Erst-Einrichtung (Menue): 1. "6 Seiten"  2. "Kompass kal."  3. "Lage 180"  -> wird dauerhaft gespeichert.
@@ -34,20 +35,67 @@
 #include <Adafruit_BNO08x.h>
 #include <math.h>
 #include <sys/time.h>
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLE2902.h>
+#include <NimBLEDevice.h>
 
 // Typen vorab: die Arduino-IDE setzt automatisch erzeugte Funktions-Prototypen vor die erste Funktion,
 // dort muessen diese Typen schon bekannt sein.
 struct V3 { float x, y, z; };
 struct Ziel { char name[18]; float ra, dec; };
 struct Meas { bool ok; float az, alt; float feld, dip; };
+struct __attribute__((packed)) KamNachricht { uint8_t stufe, zeit[8], id[8]; };          // Anmeldung bei der Kamera
+struct FernSet { uint8_t modus, bel, pause, anzahl, start, aus; };                        // Einstellungen, Index in die Listen
+// Ablauf einer Bilderserie. Ein Bild zaehlt erst, wenn die Kamera den Start der Aufnahme gemeldet hat;
+// bleibt die Meldung aus (Verbindung weg, Kamera noch beschaeftigt), wird das Bild nachgeholt.
+struct Serie {
+  enum Phase { START, RUFT, BELICHTET, PAUSE, ENDE };
+  static const uint32_t RESERVE = 300, NEU_NACH = 4000, VORLAUF = 700;   // ms; VORLAUF = Druck bis Meldung, nur fuer die Restzeit
+  uint32_t bel = 0, pause = 0, start = 0; uint16_t anzahl = 0;           // ms; anzahl 0 = endlos
+  Phase phase = START; uint32_t seit = 0, druckZeit = 0, zaehler = 0; uint16_t gemacht = 0;
+  bool gedrueckt = false, gestoppt = false, neu = true;
+  void begin(uint32_t t) { phase = START; seit = t; gemacht = 0; gedrueckt = gestoppt = false; neu = true; }
+  bool schritt(uint32_t t, bool bereit, uint32_t z) {   // true = jetzt ausloesen
+    if (phase == START && t - seit >= start) { phase = RUFT; neu = true; }
+    if (phase == PAUSE && t - seit >= pause) { phase = RUFT; neu = true; }
+    if (phase == BELICHTET && t - seit >= bel + RESERVE) {
+      gemacht++; seit = t;
+      phase = anzahl && gemacht >= anzahl ? ENDE : PAUSE;
+    }
+    if (phase != RUFT) return false;
+    if (neu) { neu = false; zaehler = z; gedrueckt = false; }
+    if (z != zaehler) { phase = BELICHTET; seit = t; return false; }
+    if (gedrueckt && t - druckZeit >= NEU_NACH) gedrueckt = false;
+    if (gedrueckt || !bereit) return false;
+    gedrueckt = true; druckZeit = t;
+    return true;
+  }
+  void stopp(uint32_t t) {   // ein laufendes Bild wird in der Kamera noch fertig und zaehlt mit
+    if (phase == ENDE) return;
+    if (phase == BELICHTET) gemacht++; else seit = t - bel;
+    phase = ENDE; gestoppt = true;
+  }
+  static uint32_t rest(uint32_t dauer, uint32_t vorbei) { return dauer > vorbei ? dauer - vorbei : 0; }
+  uint32_t bildRest(uint32_t t) const { return rest(bel, t - seit); }
+  uint32_t phaseRest(uint32_t t) const {
+    return phase == START ? rest(start, t - seit) : phase == PAUSE ? rest(pause, t - seit) : phase == BELICHTET ? bildRest(t) : 0;
+  }
+  uint32_t serieRest(uint32_t t) const {
+    uint32_t offen = anzahl - gemacht, einBild = bel + RESERVE + VORLAUF;
+    if (phase == ENDE || offen == 0) return 0;
+    if (phase == BELICHTET) return bildRest(t) + (offen - 1) * (einBild + pause);
+    return phaseRest(t) + offen * einBild + (offen - 1) * pause;
+  }
+};
 
 // ---------- Anpassen ----------
 #define PIN_SDA    6
 #define PIN_SCL    7
+// Testversion fuer einen XIAO ohne Sensoren und Display: mit -DTEST_XIAO kompilieren. BOOT ist dann der Taster,
+// nach dem Start oeffnet sich direkt der Fernausloeser, das Menue wird auf dem seriellen Monitor mitgeschrieben.
+#ifdef TEST_XIAO
+#define PIN_BTN    9
+#else
 #define PIN_BTN    5      // Taster gegen GND
+#endif
 #define PIN_VBAT   3      // Akku ueber Teiler 100k/100k (Mitte an GPIO3)
 #define PIN_LED    8      // blaue Onboard-LED (wird ausgeschaltet)
 #define OLED_TYP    2     // 0 = 0,96" SSD1306 128x64, 1 = 1,3" SH1106 128x64, 2 = 1,5" SH1107 128x128
@@ -1003,35 +1051,37 @@ bool zielAzAlt(const Ziel &z, const Ort &o, float &az, float &alt) {
 #define BLE_SVC "7a1c0001-8f3b-4c55-9e1a-6d2b5a7c0001"
 #define BLE_CMD "7a1c0002-8f3b-4c55-9e1a-6d2b5a7c0001"
 #define BLE_STA "7a1c0003-8f3b-4c55-9e1a-6d2b5a7c0001"
-BLECharacteristic *bleStatus = nullptr;
+NimBLECharacteristic *bleStatus = nullptr;
 volatile bool bleConnected = false;
+volatile bool kamAn = false;   // Fernausloeser aktiv: dann keine Verbindung zur Handy-App
 String blePending, bleAntwort;
 portMUX_TYPE bleMux = portMUX_INITIALIZER_UNLOCKED;
 
-class SrvCb : public BLEServerCallbacks {
-  void onConnect(BLEServer *s) override { bleConnected = true; }
-  void onDisconnect(BLEServer *s) override { bleConnected = false; s->startAdvertising(); }
+class SrvCb : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer *s, NimBLEConnInfo &i) override { bleConnected = true; }
+  void onDisconnect(NimBLEServer *s, NimBLEConnInfo &i, int grund) override { bleConnected = false; if (!kamAn) NimBLEDevice::startAdvertising(); }
 };
-class CmdCb : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic *c) override {
+class CmdCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &i) override {
     String v = String(c->getValue().c_str());
     portENTER_CRITICAL(&bleMux); blePending = v; portEXIT_CRITICAL(&bleMux);
   }
 };
 void bleInit() {
-  BLEDevice::init("Ausrichthilfe");
-  BLEServer *srv = BLEDevice::createServer();
+  NimBLEDevice::init("Ausrichthilfe");
+  NimBLEServer *srv = NimBLEDevice::createServer();
   srv->setCallbacks(new SrvCb());
-  BLEService *svc = srv->createService(BLE_SVC);
-  BLECharacteristic *cmd = svc->createCharacteristic(BLE_CMD, BLECharacteristic::PROPERTY_WRITE);
+  srv->advertiseOnDisconnect(false);   // macht SrvCb selbst
+  NimBLEService *svc = srv->createService(BLE_SVC);
+  NimBLECharacteristic *cmd = svc->createCharacteristic(BLE_CMD, NIMBLE_PROPERTY::WRITE);
   cmd->setCallbacks(new CmdCb());
-  bleStatus = svc->createCharacteristic(BLE_STA, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
-  bleStatus->addDescriptor(new BLE2902());
-  svc->start();
-  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  bleStatus = svc->createCharacteristic(BLE_STA, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+  srv->start();
+  NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(BLE_SVC);
-  adv->setScanResponse(true);
-  BLEDevice::startAdvertising();
+  adv->enableScanResponse(true);
+  adv->setName("Ausrichthilfe");
+  NimBLEDevice::startAdvertising();
 }
 // im loop(): empfangene Befehle ausfuehren
 void bleHandle() {
@@ -1075,20 +1125,376 @@ void bleNotify() {
   bleStatus->notify();
 }
 
+// ---------- Fernausloeser fuer die Nikon Z50 II ----------
+// Das Geraet gibt sich per Bluetooth als Nikon-Fernbedienung ML-L7 aus (Menue "Fernauslöser").
+// Protokoll nach dem Projekt furble, (c) 2020 Guo-Rong Koh, MIT-Lizenz, https://github.com/gkoh/furble
+// Am 23.12.2026 mit der Z50 II getestet (Test-Firmware auf einem einzelnen XIAO).
+// Solange der Fernausloeser offen ist, ist die Verbindung zur Handy-App aus.
+const uint16_t NIKON_ID = 0x0399;
+const NimBLEUUID UUID_DIENST("0000de00-3dd4-4255-8d62-6dc7b9bd5561");
+const NimBLEUUID UUID_AUSLOESER("00002083-3dd4-4255-8d62-6dc7b9bd5561");
+const NimBLEUUID UUID_MELDUNG("00002084-3dd4-4255-8d62-6dc7b9bd5561");
+const NimBLEUUID UUID_KOPPLUNG("00002087-3dd4-4255-8d62-6dc7b9bd5561");
+
+uint8_t kamId[8];                          // unsere Kennung: 4 Byte Geraet + 4 Byte Zufall
+volatile bool kamGekoppelt = false;        // Kennung ist gespeichert, die Kamera kennt uns
+volatile bool kamGefunden = false, kamBereit = false;
+volatile bool kamWeg = true;               // Kamera-Task ist beendet
+volatile bool kamAuftrag = false;          // bitte einmal ausloesen
+volatile bool kamVergessen = false;        // bitte Kopplung loeschen
+volatile uint32_t kamZaehler = 0;          // so oft hat die Kamera "Aufnahme gestartet" gemeldet
+NimBLEClient *kamClient = nullptr;
+NimBLERemoteCharacteristic *kamTaste = nullptr;
+NimBLEAddress kamAdresse;
+QueueHandle_t kamAntworten = nullptr;
+
+class KamSuche : public NimBLEScanCallbacks {
+  void onResult(const NimBLEAdvertisedDevice *g) override {
+    if (kamGefunden || !g->isAdvertisingService(UUID_DIENST)) return;
+    std::string m = g->getManufacturerData();
+    const uint8_t *d = (const uint8_t *)m.data();
+    // beim ersten Koppeln sendet die Kamera keine Herstellerdaten, spaeter unsere Geraetekennung
+    bool passt = kamGekoppelt ? (m.size() >= 6 && (d[0] | (d[1] << 8)) == NIKON_ID && memcmp(d + 2, kamId, 4) == 0) : m.empty();
+    if (passt) { kamAdresse = g->getAddress(); kamGefunden = true; }
+  }
+} kamSuche;
+class KamCb : public NimBLEClientCallbacks {
+  void onDisconnect(NimBLEClient *c, int grund) override { kamBereit = false; Serial.printf("Kamera getrennt (%d)\n", grund); }
+} kamCb;
+
+// schickt eine Stufe der Anmeldung und wartet auf die passende Antwort
+bool kamStufe(NimBLERemoteCharacteristic *c, const KamNachricht &n, uint8_t erwartet) {
+  KamNachricht a;
+  if (!c->writeValue((const uint8_t *)&n, sizeof(n), true)) return false;
+  return xQueueReceive(kamAntworten, &a, pdMS_TO_TICKS(10000)) == pdTRUE && a.stufe == erwartet;
+}
+bool kamAnmelden() {
+  NimBLERemoteService *s = kamClient->getService(UUID_DIENST);
+  if (!s) return false;
+  auto *kopplung = s->getCharacteristic(UUID_KOPPLUNG);
+  auto *meldung = s->getCharacteristic(UUID_MELDUNG);
+  kamTaste = s->getCharacteristic(UUID_AUSLOESER);
+  if (!kopplung || !meldung || !kamTaste) return false;
+  // Meldung nach jedem Ausloesen: 00 00 03 80.. = Aufnahme gestartet, ca. 0,6 s spaeter 00 00 00 80..
+  // Das Ende einer langen Belichtung meldet die Kamera NICHT.
+  if (!meldung->subscribe(false, [](NimBLERemoteCharacteristic *, uint8_t *d, size_t n, bool) {
+        if (n >= 3 && d[2] != 0) kamZaehler = kamZaehler + 1;
+      })) return false;
+  if (!kopplung->subscribe(false, [](NimBLERemoteCharacteristic *, uint8_t *d, size_t n, bool) {
+        KamNachricht a = {};
+        memcpy(&a, d, n < sizeof(a) ? n : sizeof(a));
+        xQueueSend(kamAntworten, &a, 0);
+      })) return false;
+  xQueueReset(kamAntworten);
+  KamNachricht n = {};
+  n.stufe = 1; n.zeit[7] = 1; memcpy(n.id, kamId, sizeof(n.id));
+  if (!kamStufe(kopplung, n, 2)) return false;
+  n = {}; n.stufe = 3;
+  return kamStufe(kopplung, n, 4);
+}
+void kamNeueKennung() {
+  NimBLEDevice::deleteAllBonds();
+  prefs.remove("kamid");
+  esp_fill_random(kamId, sizeof(kamId));
+  kamId[0] = 0x01;   // so beginnt auch die Kennung der echten ML-L7
+  kamGekoppelt = false; kamGefunden = false;
+}
+// Eigener Task, weil das Verbinden mehrere Sekunden blockiert: Anzeige und Taster laufen in der Zeit weiter
+void kamTask(void *) {
+  NimBLEScan *scan = NimBLEDevice::getScan();
+  while (kamAn) {
+    if (kamVergessen) {
+      kamBereit = false;
+      if (kamClient->isConnected()) { kamClient->disconnect(); delay(500); }
+      kamNeueKennung(); kamVergessen = false;
+    }
+    if (kamBereit && kamClient->isConnected()) {
+      if (kamAuftrag) {
+        kamAuftrag = false;
+        const uint8_t druck[2] = {0x02, 0x02}, los[2] = {0x02, 0x00};
+        bool ok = kamTaste->writeValue(druck, 2, true);
+        delay(200);
+        ok = kamTaste->writeValue(los, 2, true) && ok;
+        Serial.printf("Ausgeloest %s\n", ok ? "ok" : "FEHLER");
+      }
+    } else {
+      kamBereit = false; kamAuftrag = false;   // alte Auftraege nach dem Verbinden nicht nachholen, das macht die Serie selbst
+      if (kamGefunden) {
+        scan->stop();
+        if (kamClient->connect(kamAdresse) && kamAnmelden() && kamClient->isConnected()) {
+          if (!kamGekoppelt) { prefs.putBytes("kamid", kamId, sizeof(kamId)); kamGekoppelt = true; }
+          kamBereit = true;
+          Serial.println("Kamera verbunden");
+        } else {
+          Serial.println("Kamera: Verbinden fehlgeschlagen");
+          kamClient->disconnect();
+          delay(1000);
+        }
+        kamGefunden = false;
+      } else if (!scan->isScanning()) { scan->clearResults(); scan->start(5000, false); }
+    }
+    delay(5);
+  }
+  scan->stop();
+  kamBereit = false;
+  kamClient->disconnect();
+  for (int i = 0; i < 100 && kamClient->isConnected(); i++) delay(20);
+  kamWeg = true;
+  vTaskDelete(nullptr);
+}
+void kamStart() {
+  kamAn = true;   // ab jetzt keine Werbung mehr fuer die Handy-App
+  NimBLEServer *srv = NimBLEDevice::getServer();
+  NimBLEDevice::stopAdvertising();
+  for (uint16_t h : srv->getPeerDevices()) srv->disconnect(h);
+  for (int i = 0; i < 75 && srv->getConnectedCount() > 0; i++) delay(20);
+  NimBLEDevice::stopAdvertising();
+  NimBLEDevice::setDeviceName("ML-L7");
+  NimBLEDevice::setSecurityAuth(true, true, true);
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_YESNO);
+  NimBLEDevice::setSecurityInitKey(BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID);
+  NimBLEDevice::setSecurityRespKey(BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID);
+  NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_RPA_PUBLIC_DEFAULT);
+  if (!kamClient) {
+    kamAntworten = xQueueCreate(4, sizeof(KamNachricht));
+    kamClient = NimBLEDevice::createClient();
+    kamClient->setClientCallbacks(&kamCb, false);
+    kamClient->setConnectTimeout(10000);
+    NimBLEScan *scan = NimBLEDevice::getScan();
+    scan->setScanCallbacks(&kamSuche);
+    scan->setActiveScan(true);
+    scan->setInterval(100); scan->setWindow(80);
+  }
+  kamGefunden = false; kamBereit = false; kamAuftrag = false; kamVergessen = false;
+  kamGekoppelt = prefs.getBytes("kamid", kamId, sizeof(kamId)) == sizeof(kamId);
+  if (!kamGekoppelt) kamNeueKennung();
+  kamWeg = false;
+  if (xTaskCreate(kamTask, "kamera", 6144, nullptr, 1, nullptr) != pdPASS) kamWeg = true;
+}
+void kamStopp() {
+  msg("Fernauslöser", "wird beendet...");
+  kamAn = false;
+  while (!kamWeg) {   // laufenden Verbindungsaufbau abbrechen, sonst dauert es bis zu 10 s
+    kamClient->cancelConnect();
+    if (kamClient->isConnected()) kamClient->disconnect();
+    delay(200);
+  }
+  NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
+  NimBLEDevice::setDeviceName("Ausrichthilfe");
+  NimBLEDevice::startAdvertising();
+}
+
+// ----- Einstellungen und Anzeige -----
+// Belichtung: Anzeige in s und echte Dauer in ms. Kameras rechnen in 1/3-Blenden, "30 s" dauert z. B. 32 s.
+const uint16_t BEL_S[]   = {1, 2, 3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 60, 90, 120, 180, 240, 300, 480, 600, 720, 900};
+const uint16_t BEL_ECHT_30[] = {1000, 2000, 3200, 4000, 5100, 6400, 8000, 10100, 12700, 16000, 20200, 25400, 32000};
+const uint16_t PAUSE_S[] = {0, 1, 2, 3, 5, 10, 15, 20, 30, 60, 120, 300};
+const uint16_t ANZAHL[]  = {5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 200, 300, 500, 0};   // 0 = endlos
+const uint16_t START_S[] = {0, 2, 5, 10, 20, 30, 60};
+const uint16_t AUS_S[]   = {10, 30, 60, 300, 0};   // 0 = nie
+#define ANZ(a) (sizeof(a) / sizeof(a[0]))
+enum { MOD_EINZEL, MOD_BILD_AN_BILD, MOD_INTERVALL, MOD_N };
+const char *MOD_NAME[] = {"Einzelbild", "Bild an Bild", "Intervall"};
+FernSet fern = {MOD_INTERVALL, 12, 2, 5, 3, 2};   // 30 s, Pause 2 s, 30 Bilder, Start in 10 s, Display aus nach 1 min
+
+uint32_t belMs(uint8_t i) { return i < ANZ(BEL_ECHT_30) ? BEL_ECHT_30[i] : BEL_S[i] * 1000UL; }
+void zeitText(char *b, size_t n, uint32_t ms) {
+  uint32_t s = (ms + 999) / 1000;
+  if (s < 60) snprintf(b, n, "%lu s", (unsigned long)s);
+  else if (s < 3600) snprintf(b, n, "%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+  else snprintf(b, n, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
+}
+void sekText(char *b, size_t n, uint16_t s) {
+  if (s < 60) snprintf(b, n, "%u s", s);
+  else if (s % 60) snprintf(b, n, "%u:%02u min", s / 60, s % 60);
+  else snprintf(b, n, "%u min", s / 60);
+}
+void textRechts(int x, int y, const char *s) { u8g2.drawUTF8(x - u8g2.getUTF8Width(s), y, s); }
+void fernKopf() {
+  static uint32_t letzte = 0; static int pct = -1;
+  if (!letzte || millis() - letzte > 5000) { letzte = millis(); pct = battPct(battVolt()); }
+  u8g2.setFont(u8g2_font_5x8_tf);
+  u8g2.drawUTF8(0, 8, kamBereit ? "Verbunden" : kamGekoppelt ? "Suche Kamera" : "Nicht gekoppelt");
+  char b[16];
+  if (pct < 0) snprintf(b, sizeof(b), "USB"); else snprintf(b, sizeof(b), "Akku %d%%", pct);
+  textRechts(128, 8, b);
+}
+
+void fernHintergrund() { akkuSchritt(); bmpSchritt(); delay(5); }
+
+// Einzelbild: jeder kurze Druck macht sofort ein Bild. Das Display bleibt an.
+void fernEinzel() {
+  uint32_t start = kamZaehler, letzte = 0;
+  while (true) {
+    int e = btnEvent();
+    if (e == 2) return;
+    if (e == 1 && kamBereit) kamAuftrag = true;
+    if (e || millis() - letzte >= 100) {
+      letzte = millis();
+      u8g2.clearBuffer(); fernKopf();
+      char b[24]; uint32_t n = kamZaehler - start;
+      snprintf(b, sizeof(b), "%lu %s", (unsigned long)n, n == 1 ? "Bild" : "Bilder");
+      u8g2.setFont(u8g2_font_10x20_tf);
+      u8g2.drawUTF8((128 - u8g2.getUTF8Width(b)) / 2, BIG ? 62 : 32, b);
+      u8g2.setFont(u8g2_font_6x10_tf);
+      u8g2.drawUTF8(0, BIG ? 108 : 50, "kurz: auslösen");
+      u8g2.drawUTF8(0, BIG ? 122 : 62, "lang: beenden");
+      u8g2.sendBuffer();
+    }
+    fernHintergrund();
+  }
+}
+
+void fernSerieZeichnen(const Serie &s, uint32_t jetzt) {
+  char b[24], z[16];
+  u8g2.clearBuffer(); fernKopf();
+  if (s.anzahl) snprintf(b, sizeof(b), "%u von %u", s.gemacht, s.anzahl);
+  else          snprintf(b, sizeof(b), "%u %s", s.gemacht, s.gemacht == 1 ? "Bild" : "Bilder");
+  u8g2.setFont(u8g2_font_10x20_tf);
+  u8g2.drawUTF8((128 - u8g2.getUTF8Width(b)) / 2, BIG ? 46 : 28, b);
+  u8g2.setFont(u8g2_font_6x10_tf);
+  int y1 = BIG ? 74 : 41, y2 = BIG ? 90 : 52, y3 = BIG ? 122 : 63;
+  if (s.phase == Serie::ENDE) {
+    u8g2.drawUTF8(0, y1, s.gestoppt ? "Gestoppt" : "Fertig");
+    if (s.gestoppt && s.bildRest(jetzt) > 0) u8g2.drawUTF8(0, y2, "letztes Bild läuft");
+    u8g2.drawUTF8(0, y3, "Taste: zurück");
+  } else {
+    const char *n = s.phase == Serie::START ? "Start" : s.phase == Serie::PAUSE ? "Pause" : "Bild";
+    u8g2.drawUTF8(0, y1, n);
+    if (s.phase == Serie::RUFT) snprintf(b, sizeof(b), kamBereit ? "löst aus" : "wartet");
+    else { zeitText(z, sizeof(z), s.phaseRest(jetzt)); snprintf(b, sizeof(b), "%s %s", s.phase == Serie::START ? "in" : "noch", z); }
+    textRechts(128, y1, b);
+    if (s.anzahl) {
+      zeitText(z, sizeof(z), s.serieRest(jetzt)); snprintf(b, sizeof(b), "noch %s", z);
+      u8g2.drawUTF8(0, y2, "Serie"); textRechts(128, y2, b);
+    }
+    u8g2.drawUTF8(0, y3, "lang: stoppen");
+  }
+  u8g2.sendBuffer();
+}
+// Bild an Bild und Intervall: laeuft nach "Start in" von allein
+void fernSerie() {
+  Serie s;
+  s.bel = belMs(fern.bel);
+  s.pause = fern.modus == MOD_INTERVALL ? PAUSE_S[fern.pause] * 1000UL : 0;
+  s.start = START_S[fern.start] * 1000UL;
+  s.anzahl = ANZAHL[fern.anzahl];
+  s.begin(millis());
+  uint32_t letzte = 0, wach = millis();
+  bool dunkel = false, schlucken = false;
+  int vorher = -1;
+  while (true) {
+    int e = btnEvent();
+    if (dunkel && btnHeld) { u8g2.setPowerSave(0); dunkel = false; schlucken = true; letzte = 0; }   // Druck weckt nur
+    if (btnHeld) wach = millis();
+    if (schlucken) { e = 0; if (!btnHeld) schlucken = false; }
+    if (e && s.phase == Serie::ENDE) break;
+    if (e == 2) s.stopp(millis());
+    if (s.schritt(millis(), kamBereit, kamZaehler)) kamAuftrag = true;
+    if (s.phase != vorher) { vorher = s.phase; Serial.printf("Serie: Phase %d, %u von %u\n", s.phase, s.gemacht, s.anzahl); }
+    if (AUS_S[fern.aus] && !dunkel && millis() - wach > AUS_S[fern.aus] * 1000UL) { u8g2.setPowerSave(1); dunkel = true; }
+    if (!dunkel && (e || !letzte || millis() - letzte >= 200)) { letzte = millis(); fernSerieZeichnen(s, millis()); }
+    fernHintergrund();
+  }
+}
+
+// Menue "Fernauslöser": kurz = naechster Punkt, lang = oeffnen/ausfuehren. Im geoeffneten Punkt: kurz = Wert aendern, lang = fertig.
+void fernausloeser() {
+  msg("Fernauslöser", "startet...");
+  { FernSet f;
+    if (prefs.getBytes("fern", &f, sizeof(f)) == sizeof(f) && f.modus < MOD_N && f.bel < ANZ(BEL_S) && f.pause < ANZ(PAUSE_S) &&
+        f.anzahl < ANZ(ANZAHL) && f.start < ANZ(START_S) && f.aus < ANZ(AUS_S)) fern = f; }
+  u8g2.setContrast(KONTRAST[kontrast < 1 ? kontrast : 1]);   // im Dunkeln nur schwach leuchten
+  kamStart();
+  enum { P_MODUS, P_BEL, P_PAUSE, P_ANZAHL, P_START, P_AUS, P_LOS, P_KOPPELN, P_ZURUECK, P_N };
+  int sel = P_MODUS; bool offen = false; uint32_t letzte = 0;   // offen = Wert wird gerade geaendert
+  while (true) {
+    bool einzel = fern.modus == MOD_EINZEL;
+    bool da[P_N] = {true, !einzel, fern.modus == MOD_INTERVALL, !einzel, !einzel, !einzel, true, true, true};
+    int e = btnEvent();
+    if (e == 1 && offen) {
+      switch (sel) {
+        case P_MODUS:  fern.modus = (fern.modus + 1) % MOD_N; break;
+        case P_BEL:    fern.bel = (fern.bel + 1) % ANZ(BEL_S); break;
+        case P_PAUSE:  fern.pause = (fern.pause + 1) % ANZ(PAUSE_S); break;
+        case P_ANZAHL: fern.anzahl = (fern.anzahl + 1) % ANZ(ANZAHL); break;
+        case P_START:  fern.start = (fern.start + 1) % ANZ(START_S); break;
+        case P_AUS:    fern.aus = (fern.aus + 1) % ANZ(AUS_S); break;
+      }
+    } else if (e == 2 && sel < P_LOS) {
+      offen = !offen;
+    } else if (e == 1) {
+      do sel = (sel + 1) % P_N; while (!da[sel]);
+    } else if (e == 2 && sel == P_LOS) {
+      prefs.putBytes("fern", &fern, sizeof(fern));
+      if (!kamGekoppelt) {
+        msg("Erst Kamera koppeln:", "Netzwerkmenü,", "Funkfernst.optionen,", "Funkfernst. speichern", "Taste = zurück");
+        while (!kamGekoppelt && btnEvent() == 0) fernHintergrund();
+      } else if (einzel) fernEinzel();
+      else fernSerie();
+    } else if (e == 2 && sel == P_KOPPELN) {
+      msg("Kopplung löschen und", "neu koppeln?", "", "kurz = ja", "lang = nein");
+      if (waitButton() == 1) { kamVergessen = true; while (kamVergessen) delay(10); }
+    } else if (e == 2) break;
+
+    if (e || !letzte || millis() - letzte >= 200) {
+      bool melden = e || !letzte;
+      letzte = millis();
+      einzel = fern.modus == MOD_EINZEL;
+      bool zeigen[P_N] = {true, !einzel, fern.modus == MOD_INTERVALL, !einzel, !einzel, !einzel, true, true, true};
+      const char *name[P_N] = {"Modus", "Belichtung", "Pause", "Anzahl", "Start in", "Display aus", "STARTEN", "Neu koppeln", "Zurück"};
+      char w[P_N][16] = {};
+      snprintf(w[P_MODUS], 16, "%s", MOD_NAME[fern.modus]);
+      sekText(w[P_BEL], 16, BEL_S[fern.bel]);
+      sekText(w[P_PAUSE], 16, PAUSE_S[fern.pause]);
+      if (ANZAHL[fern.anzahl]) snprintf(w[P_ANZAHL], 16, "%u", ANZAHL[fern.anzahl]); else snprintf(w[P_ANZAHL], 16, "endlos");
+      sekText(w[P_START], 16, START_S[fern.start]);
+      if (AUS_S[fern.aus]) sekText(w[P_AUS], 16, AUS_S[fern.aus]); else snprintf(w[P_AUS], 16, "nie");
+      if (melden) Serial.printf("> %s %s%s\n", name[sel], w[sel], offen ? " (offen)" : "");
+      u8g2.clearBuffer(); fernKopf();
+      int zeilen = BIG ? P_N : 4, platz = 0, erste = 0;
+      for (int i = 0; i <= sel; i++) platz += zeigen[i];
+      if (platz > zeilen) erste = platz - zeilen;
+      u8g2.setFont(u8g2_font_6x10_tf);
+      for (int i = 0, z = 0; i < P_N; i++) {
+        if (!zeigen[i]) continue;
+        int zeile = z++ - erste;
+        if (zeile < 0 || zeile >= zeilen) continue;
+        int y = 21 + zeile * 11;
+        if (i == sel) u8g2.drawUTF8(0, y, ">");
+        u8g2.drawUTF8(8, y, name[i]);
+        if (i == sel && offen) {   // geoeffneter Wert: dunkle Schrift auf hellem Feld
+          int b = u8g2.getUTF8Width(w[i]);
+          u8g2.drawBox(124 - b, y - 9, b + 4, 11);
+          u8g2.setDrawColor(0); textRechts(126, y, w[i]); u8g2.setDrawColor(1);
+        } else textRechts(128, y, w[i]);
+      }
+      u8g2.setFont(u8g2_font_5x8_tf);
+      u8g2.drawUTF8(0, BIG ? 126 : 63, offen ? "kurz: ändern lang: fertig" : sel < P_LOS ? "kurz: weiter lang: öffnen" : sel == P_LOS ? "kurz: weiter lang: START" : "kurz: weiter lang: OK");
+      u8g2.sendBuffer();
+    }
+    fernHintergrund();
+  }
+  prefs.putBytes("fern", &fern, sizeof(fern));
+  kamStopp();
+  applyContrast();
+}
+
 // ---------- Menue ----------
 void menu() {
-  int sel = 0; const int N = 9;
+  int sel = 0; const int N = 10;
   while (true) {
     char items[N][24];
-    snprintf(items[0], 24, "Ort: %s", ORTE[ortIdx].name);
-    snprintf(items[1], 24, "Ziel: %s", ZIELE[zielIdx].name);
-    snprintf(items[2], 24, "Handy verbinden");
-    snprintf(items[3], 24, "Kompass kal.");
-    snprintf(items[4], 24, "6 Seiten (Neigung)");
-    snprintf(items[5], 24, "Lage 180 Grad");
-    snprintf(items[6], 24, "Helligkeit: %d", kontrast);
-    snprintf(items[7], 24, "Kal. löschen");
-    snprintf(items[8], 24, "Zurück");
+    snprintf(items[0], 24, "Fernauslöser");
+    snprintf(items[1], 24, "Ort: %s", ORTE[ortIdx].name);
+    snprintf(items[2], 24, "Ziel: %s", ZIELE[zielIdx].name);
+    snprintf(items[3], 24, "Handy verbinden");
+    snprintf(items[4], 24, "Kompass kal.");
+    snprintf(items[5], 24, "6 Seiten (Neigung)");
+    snprintf(items[6], 24, "Lage 180 Grad");
+    snprintf(items[7], 24, "Helligkeit: %d", kontrast);
+    snprintf(items[8], 24, "Kal. löschen");
+    snprintf(items[9], 24, "Zurück");
     u8g2.clearBuffer(); u8g2.setFont(u8g2_font_6x10_tf);
     int rows = BIG ? 10 : 5;
     int first = sel > rows - 1 ? sel - (rows - 1) : 0;
@@ -1102,14 +1508,15 @@ void menu() {
     int e = waitButton();
     if (e == 1) { sel = (sel + 1) % N; continue; }
     switch (sel) {
-      case 0: ortIdx = (ortIdx + 1) % N_ORTE; saveAll(); break;
-      case 1: zielIdx = (zielIdx + 1) % N_ZIELE; saveAll(); break;
-      case 2: phoneMode(); return;
-      case 3: calCompass(); return;
-      case 4: calSixSides(); return;
-      case 5: calLage(); return;
-      case 6: kontrast = (kontrast + 1) % sizeof(KONTRAST); applyContrast(); saveAll(); break;
-      case 7: { calDefaults(); saveAll(); msg("Kalibrierung gelöscht"); delay(1000); return; }
+      case 0: fernausloeser(); return;
+      case 1: ortIdx = (ortIdx + 1) % N_ORTE; saveAll(); break;
+      case 2: zielIdx = (zielIdx + 1) % N_ZIELE; saveAll(); break;
+      case 3: phoneMode(); return;
+      case 4: calCompass(); return;
+      case 5: calSixSides(); return;
+      case 6: calLage(); return;
+      case 7: kontrast = (kontrast + 1) % sizeof(KONTRAST); applyContrast(); saveAll(); break;
+      case 8: { calDefaults(); saveAll(); msg("Kalibrierung gelöscht"); delay(1000); return; }
       default: return;
     }
   }
@@ -1143,6 +1550,15 @@ void setup() {
   msg("Ausrichthilfe", "Sensoren suchen...");
   initSensors();
   bmpInit();
+#ifdef TEST_XIAO
+  delay(3000);
+  Serial.println("TEST_XIAO: Handy-Bluetooth starten"); bleInit(); delay(5000);
+  for (int i = 1; i <= 2; i++) {
+    Serial.printf("Durchgang %d: Fernausloeser an, frei %lu\n", i, (unsigned long)ESP.getFreeHeap()); kamStart(); delay(12000);
+    kamStopp(); Serial.printf("Durchgang %d: wieder aus, Werbung %d, frei %lu\n", i, NimBLEDevice::getAdvertising()->isAdvertising(), (unsigned long)ESP.getFreeHeap()); delay(3000);
+  }
+  while (true) { Serial.println("Menue Fernausloeser"); fernausloeser(); delay(1000); }
+#endif
   if (!sensorsOk()) {
     char a[32]; snprintf(a, sizeof(a), "gefunden: %s", sensorName());
     msg("SENSOR FEHLT", a, "Verkabelung prüfen", "(SDA=6 SCL=7)");
