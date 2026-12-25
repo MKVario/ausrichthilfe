@@ -1,5 +1,5 @@
 // Offline-Cache: Seite funktioniert ohne Internet, sobald sie einmal geladen wurde
-const CACHE = 'ausrichthilfe-v18';
+const CACHE = 'ausrichthilfe-v19';
 const FILES = ['./', 'index.html', 'app.js', 'astro.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'ziele.json', 'spickzettel.html', 'kamera.html',
   'bilder/polar.jpg', 'bilder/still.jpg', 'bilder/action.jpg', 'bilder/voegel.jpg', 'bilder/daemmer.jpg', 'bilder/portrait.jpg', 'bilder/sonne.jpg', 'bilder/eis.jpg', 'bilder/milch.jpg', 'bilder/wasser.jpg', 'bilder/hdr.jpg', 'bilder/basis.jpg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
