@@ -18,6 +18,10 @@
   th { color:var(--dim); font-weight:600; width:34%; }
   ul { padding-left:1.2rem; margin:.4rem 0 .2rem; }
   li { margin:.25rem 0; }
+  h3 { font-size:.95rem; margin:1rem 0 .3rem; }
+  ol { padding-left:1.4rem; margin:.4rem 0 .2rem; }
+  .werte th { width:auto; }
+  .werte tr:first-child th { border-top:0; }
   .dim { color:var(--dim); font-size:.9rem; }
   a { color:var(--fg); }
   .top { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
@@ -46,6 +50,7 @@
   <a class="pill" href="#sonne">Sonnenauf-/untergang</a>
   <a class="pill" href="#eis">Eis &amp; Schnee</a>
   <a class="pill" href="#milch">Milchstraße ohne Nomad</a>
+  <a class="pill" href="#zeitraffer">Zeitraffer</a>
   <a class="pill" href="#wasser">Wasser seidig</a>
   <a class="pill" href="#hdr">HDR</a>
   <a class="pill" href="#basis">Grundeinstellung</a>
@@ -221,6 +226,57 @@
     <li>Im Januar steht abends der südliche Teil (Carina, Kreuz des Südens) gut. Das helle Zentrum geht erst gegen Morgen auf.</li>
     <li>Mit Nomad und längerer Belichtung: siehe <a href="spickzettel.html">Spickzettel Südafrika</a>.</li>
   </ul>
+</div>
+
+<div class="card" id="zeitraffer">
+  <h2>Zeitraffer (Sterne und Wolken)</h2>
+  <p class="dim">Der Nomad hat keinen Zeitraffer-Modus, er dreht nur mit Sterngeschwindigkeit. Die Bilderserie macht die Kamera selbst.</p>
+  <h3>Drei Varianten</h3>
+  <ul>
+    <li><b>A · Sterne ziehen über die Landschaft</b> (zum Anfangen): Kamera fest aufs Stativ, ohne Nomad.</li>
+    <li><b>B · Langsamer Schwenk:</b> Nomad waagerecht ohne Polwiege aufs Stativ, Kamera gerade darauf, einschalten. Schwenkt 30° in 2 Stunden, Richtung mit N oder S.</li>
+    <li><b>C · Sterne stehen still, Landschaft kippt:</b> Nomad normal einnorden (Südafrika: S) und laufen lassen.</li>
+  </ul>
+  <h3>Startwerte Sternenhimmel (Modus M)</h3>
+  <table class="werte">
+    <tr><th></th><th>A/B<br>9 mm</th><th>A/B<br>16 mm</th><th>C<br>9 mm</th></tr>
+    <tr><th>Blende</th><td>f/2,8</td><td>f/3,5</td><td>f/2,8</td></tr>
+    <tr><th>Zeit</th><td>15 s</td><td>10 s</td><td>60 s</td></tr>
+    <tr><th>ISO</th><td>3200</td><td>6400</td><td>800–1600</td></tr>
+    <tr><th>Intervall</th><td>20 s</td><td>15 s</td><td>70 s</td></tr>
+  </table>
+  <p><b>Tagsüber (Wolken):</b> M, f/8, ISO 100, etwa 1/200 s nach Probebild, Weißabgleich Tageslicht, Intervall 3–5 s.</p>
+  <h3>Immer so einstellen</h3>
+  <table>
+    <tr><th>Auto-ISO</th><td>Aus</td></tr>
+    <tr><th>Weißabgleich</th><td>Fest, nachts etwa 4000 K</td></tr>
+    <tr><th>Fokus</th><td>MF, mit der Lupe auf einen hellen Stern (tagsüber auf die Landschaft)</td></tr>
+    <tr><th>Bildqualität</th><td>RAW + JPEG</td></tr>
+    <tr><th>Aus</th><td>Selbstauslöser (sonst startet die Serie nicht), Bildstabilisator, Langzeit-Rauschunterdrückung (macht Lücken)</td></tr>
+  </table>
+  <h3>Serie starten</h3>
+  <ol>
+    <li>Probebild machen. Himmel zu hell: ISO runter (Stadtlicht oft ISO 400–800). Zu dunkel: ISO hoch, nicht die Zeit.</li>
+    <li>MENU → Fotoaufnahmemenü → <b>Intervallaufnahme</b>.</li>
+    <li>Starttag/Uhrzeit: <b>Sofort</b>. Intervall aus der Tabelle, immer länger als die Belichtung.</li>
+    <li>Intervalle × Bilder/Intervall: <b>300 × 1</b>.</li>
+    <li>Vor jeder Aufnahme scharfstellen: <b>OFF</b>.</li>
+    <li><b>Start</b>, dann Finger weg. Nach 3 Sekunden geht es los.</li>
+  </ol>
+  <h3>Wie lange dauert das?</h3>
+  <p>300 Bilder geben 10 s Film (30 Bilder/s).</p>
+  <table>
+    <tr><th>Intervall 5 s</th><td>25 min</td></tr>
+    <tr><th>Intervall 15 s</th><td>1 Std. 15 min</td></tr>
+    <tr><th>Intervall 20 s</th><td>1 Std. 40 min</td></tr>
+    <tr><th>Intervall 70 s</th><td>5 Std. 50 min (100 Bilder: knapp 2 Std., gut 3 s Film)</td></tr>
+  </table>
+  <h3>Film daraus machen</h3>
+  <ul>
+    <li><b>Mit Claude:</b> alle JPEGs in einen eigenen Google-Drive-Ordner legen, z. B. „Zeitraffer Wilderness“, und Bescheid geben. Keine Bilder löschen, sonst ruckelt der Film.</li>
+    <li><b>Direkt in der Kamera:</b> statt Intervallaufnahme den Menüpunkt <b>Zeitraffervideo</b> nehmen. Gibt sofort einen Film, aber keine Einzelbilder zum Bearbeiten.</li>
+  </ul>
+  <p class="dim">Mitnehmen: voller Akku, Powerbank an die Kamera, Objektivheizung gegen Tau, genug Platz auf der Karte.</p>
 </div>
 
 <div class="card" id="wasser">
