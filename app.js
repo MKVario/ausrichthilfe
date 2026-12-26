@@ -77,8 +77,13 @@ const STA = '7a1c0003-8f3b-4c55-9e1a-6d2b5a7c0001';
 let cmdChar = null;
 
 async function send(txt) {
-  if (!cmdChar) return;
-  try { await cmdChar.writeValue(new TextEncoder().encode(txt)); } catch (e) { $('msg').textContent = 'Senden fehlgeschlagen: ' + e.message; }
+  if (!cmdChar) return false;
+  try { await cmdChar.writeValue(new TextEncoder().encode(txt)); return true; } catch (e) { $('msg').textContent = 'Senden fehlgeschlagen: ' + e.message; return false; }
+}
+// Ziel oder Stern (ra, dec, name) fuer die Anzeige ZIEL ans Geraet schicken, das Geraet springt dorthin
+async function zielSenden(z) {
+  const kurz = z.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[χ]/g, 'chi').slice(0, 17);
+  return await send('T,' + Date.now()) && await send(`Z,${z.ra},${z.dec},${kurz}`);
 }
 function arrowAz(d) { return Math.abs(d) < 0.3 ? 'OK' : (d > 0 ? '◀ ' : '▶ ') + de(Math.abs(d)) + '°'; }
 function arrowAlt(d) { return Math.abs(d) < 0.3 ? 'OK' : (d > 0 ? '▼ ' : '▲ ') + de(Math.abs(d)) + '°'; }
@@ -157,7 +162,11 @@ $('btnOrtSenden').onclick = async () => {
   else { $('msg').textContent = 'Noch kein GPS. Warte kurz oder wähle oben einen festen Ort.'; return; }
   await send('T,' + Date.now());
 };
-function updButtons() { $('btnOrtSenden').disabled = !cmdChar; }
+function updButtons() {
+  $('btnOrtSenden').disabled = !cmdChar;
+  $('sConn').hidden = !!cmdChar; $('sSenden').hidden = !cmdChar;
+  if (!cmdChar) $('sMsg').textContent = '';
+}
 
 if ('geolocation' in navigator) {
   navigator.geolocation.watchPosition(p => {
@@ -190,9 +199,7 @@ function zeigeZiele() {
     } else zb.remove();
     d.onclick = async () => {
       if (!cmdChar) { $('msg').textContent = 'Erst verbinden.'; return; }
-      const kurz = z.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[χ]/g, 'chi').slice(0, 17);
-      await send('T,' + Date.now());
-      await send(`Z,${z.ra},${z.dec},${kurz}`);
+      await zielSenden(z);
     };
     box.appendChild(d);
   }
@@ -314,7 +321,7 @@ function fokusZielAuswahl() {
   const n = store.get('fokusZiel', '');
   $('sZiel').value = ZIELE.some(z => z.name === n) ? n : '';
 }
-let sZeitOpts = '';
+let sZeitOpts = '', fokusBester = null;
 function zeigeFokus() {
   const l = standort(), jetzt = Date.now(), wahl = +$('sZeit').value || 0, t = Math.max(wahl, jetzt);
   // naechste 12 volle Stunden; nur neu aufbauen, wenn sich etwas aendert (sonst klappt die offene Auswahl zu)
@@ -331,18 +338,35 @@ function zeigeFokus() {
   const wo = s => `${himmel(s.az)} ${s.az.toFixed(0)}° · ${s.alt.toFixed(0)}° hoch`;
   const rel = s => s.rel ? `${s.rel.abstand.toFixed(0)}° ${s.rel.wo} vom Ziel (${faeuste(s.rel.abstand)})` : '';
   const b = sterne[0];
+  fokusBester = b; $('sSenden').textContent = b ? `${b.name} an die Ausrichthilfe senden` : ''; $('sSenden').disabled = !b;
   $('sBest').innerHTML = b ? `<div class="big" style="margin-top:.6rem">${esc(b.name)}</div>
     <div class="hi">${esc(b.info)}</div>
     <div class="grid" style="margin-top:.5rem">
       <div><div class="lab">Richtung</div><div class="mid">${himmel(b.az)} ${b.az.toFixed(0)}°</div></div>
       <div><div class="lab">Höhe</div><div class="mid">${b.alt.toFixed(0)}°</div><div class="small">${faeuste(b.alt)} über dem Horizont</div></div>
     </div>${b.rel ? `<div style="margin-top:.4rem">${rel(b)}</div>` : ''}` : '<div class="small">Gerade steht kein heller Stern hoch genug.</div>';
-  $('sListe').innerHTML = sterne.slice(1, 9).map(s => `<div class="ziel" style="cursor:default"><div><div class="zn">${esc(s.name)}</div>
+  $('sListe').innerHTML = sterne.slice(1, 9).map(s => `<div class="ziel" data-stern="${esc(s.name)}"><div><div class="zn">${esc(s.name)}</div>
     <div class="small">${esc(s.info)}</div>${s.rel ? `<div class="small hi">${rel(s)}</div>` : ''}</div>
     <div class="small" style="text-align:right;white-space:nowrap">${wo(s).replace(' · ', '<br>')}</div></div>`).join('') || '<div class="small">keine weiteren</div>';
 }
 $('sZiel').onchange = () => { store.set('fokusZiel', $('sZiel').value); zeigeFokus(); };
 $('sZeit').onchange = zeigeFokus;
+async function sternSenden(s) {
+  if (!cmdChar) { $('sMsg').textContent = 'Erst mit der Ausrichthilfe verbinden.'; return; }
+  $('sMsg').textContent = `sende ${s.name} ...`;
+  $('sMsg').textContent = await zielSenden(s) ? `${s.name} ist gesendet. Das Gerät zeigt jetzt ZIEL.` : 'Senden hat nicht geklappt. Bitte neu verbinden.';
+}
+$('sSenden').onclick = () => { if (fokusBester) sternSenden(fokusBester); };
+$('sListe').onclick = ev => {
+  const d = ev.target.closest('[data-stern]'), s = d && FOKUSSTERNE.find(x => x.name === d.dataset.stern);
+  if (!s) return;
+  sternSenden(s); $('sMsg').scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
+$('sConn').onclick = async () => {
+  $('sMsg').textContent = 'verbinde ...';
+  await $('btnConn').onclick();
+  $('sMsg').textContent = $('conn').textContent;
+};
 
 // =====================================================================
 // 3) Nacht-Planer
