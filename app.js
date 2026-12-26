@@ -50,7 +50,7 @@ function zeigeStandort() {
 }
 
 // ---------- Tabs ----------
-const TABS = ['ausrichten', 'polsucher', 'nacht', 'belichtung', 'liste', 'log', 'flat'];
+const TABS = ['ausrichten', 'polsucher', 'fokus', 'nacht', 'belichtung', 'liste', 'log', 'flat'];
 let tab = store.get('tab', 'ausrichten');
 function zeigeTab(t) {
   if (!TABS.includes(t)) t = 'ausrichten';
@@ -63,6 +63,7 @@ function aktualisiere() {
   zeigeStandort();
   if (tab === 'ausrichten') zeigeZiele();
   if (tab === 'polsucher') zeichnePolsucher();
+  if (tab === 'fokus') zeigeFokus();
   if (tab === 'nacht') nachtPlaner();
   if (tab === 'belichtung') belichtung();
 }
@@ -244,6 +245,104 @@ function zeichnePolsucher() {
 }
 $('polUmgedreht').checked = store.get('polUmgedreht', true);
 $('polUmgedreht').onchange = () => { store.set('polUmgedreht', $('polUmgedreht').checked); zeichnePolsucher(); };
+
+// =====================================================================
+// 2b) Fokussiersterne: helle Sterne in der Naehe des Ziels
+// =====================================================================
+// Name, RA, Dek (Grad, J2000), Helligkeit (mag), woran man ihn erkennt
+const FOKUSSTERNE = [
+  ['Sirius', 101.287, -16.716, -1.46, 'hellster Stern am Himmel, weiß, Großer Hund'],
+  ['Canopus', 95.988, -52.696, -0.74, 'zweithellster Stern, weiß, Schiffskiel'],
+  ['Alpha Centauri', 219.902, -60.834, -0.27, 'gelblich, zeigt mit Hadar zum Kreuz des Südens. Doppelstern, ab 200 mm leicht länglich'],
+  ['Arktur', 213.915, 19.182, -0.05, 'orange, Bootes'],
+  ['Wega', 279.235, 38.784, 0.03, 'bläulich-weiß, Leier'],
+  ['Capella', 79.172, 45.998, 0.08, 'gelblich, Fuhrmann'],
+  ['Rigel', 78.634, -8.202, 0.13, 'bläulich-weiß, Fuß des Orion'],
+  ['Prokyon', 114.825, 5.225, 0.34, 'weiß, Kleiner Hund'],
+  ['Achernar', 24.429, -57.237, 0.46, 'bläulich, Ende des Flusses Eridanus'],
+  ['Beteigeuze', 88.793, 7.407, 0.5, 'orange-rot, Schulter des Orion'],
+  ['Hadar', 210.956, -60.373, 0.61, 'bläulich, neben Alpha Centauri'],
+  ['Atair', 297.696, 8.868, 0.76, 'weiß, Adler'],
+  ['Acrux', 186.65, -63.099, 0.77, 'bläulich, unteres (langes) Ende vom Kreuz des Südens'],
+  ['Aldebaran', 68.98, 16.509, 0.86, 'orange, Auge des Stiers'],
+  ['Antares', 247.352, -26.432, 0.96, 'orange-rot, Herz des Skorpions'],
+  ['Spica', 201.298, -11.161, 0.97, 'bläulich, Jungfrau'],
+  ['Pollux', 116.329, 28.026, 1.14, 'gelb-orange, Zwillinge'],
+  ['Fomalhaut', 344.413, -29.622, 1.16, 'weiß, steht recht allein, Südlicher Fisch'],
+  ['Deneb', 310.358, 45.28, 1.25, 'weiß, Schwanz des Schwans'],
+  ['Mimosa', 191.93, -59.689, 1.25, 'bläulich, Kreuz des Südens'],
+  ['Regulus', 152.093, 11.967, 1.35, 'bläulich-weiß, Löwe'],
+  ['Kastor', 113.65, 31.888, 1.58, 'weiß, Zwillinge, neben Pollux'],
+  ['Shaula', 263.402, -37.104, 1.62, 'bläulich, Stachel des Skorpions'],
+  ['Gacrux', 187.791, -57.113, 1.63, 'orange-rot, oberes Ende vom Kreuz des Südens'],
+  ['Miaplacidus', 138.3, -69.717, 1.67, 'weiß, Schiffskiel, nahe der Großen Magellanschen Wolke'],
+  ['Alnair', 332.058, -46.961, 1.74, 'bläulich, Kranich'],
+  ['Alioth', 193.507, 55.96, 1.77, 'weiß, Deichsel des Großen Wagens'],
+  ['Mirfak', 51.081, 49.861, 1.79, 'gelblich-weiß, Perseus'],
+  ['Dubhe', 165.932, 61.751, 1.79, 'gelb-orange, hintere obere Ecke vom Kasten des Großen Wagens'],
+  ['Kaus Australis', 276.043, -34.385, 1.85, 'bläulich-weiß, Schütze'],
+  ['Alkaid', 206.885, 49.313, 1.86, 'bläulich, Ende der Deichsel des Großen Wagens'],
+  ['Peacock', 306.412, -56.735, 1.94, 'bläulich, Pfau'],
+  ['Polarstern', 37.955, 89.264, 1.98, 'genau im Norden, bleibt auch ohne Nomad fast stehen'],
+  ['Hamal', 31.793, 23.462, 2.0, 'orange, Widder'],
+  ['Alpheratz', 2.097, 29.09, 2.06, 'bläulich-weiß, Ecke des Pegasus-Vierecks']
+].map(([name, ra, dec, mag, info]) => ({ name, ra, dec, mag, info }));
+const FOKUS_MIN = 20, FOKUS_MAX = 80;    // darunter Dunst und Baeume, darueber kommt man schlecht ans Display
+
+// Abstand (Grad) und Richtung von a nach b, so wie man es am Himmel sieht (oben = zum Zenit)
+function vonNach(a, b) {
+  const r = A.R, s = x => Math.sin(x * r), c = x => Math.cos(x * r), dAz = b.az - a.az;
+  const x = c(b.alt) * s(dAz), y = c(a.alt) * s(b.alt) - s(a.alt) * c(b.alt) * c(dAz);
+  const abstand = Math.atan2(Math.hypot(x, y), s(a.alt) * s(b.alt) + c(a.alt) * c(b.alt) * c(dAz)) / r;
+  const w = A.norm(Math.atan2(x, y) / r);
+  return { abstand, wo: ['oberhalb', 'rechts oberhalb', 'rechts', 'rechts unterhalb', 'unterhalb', 'links unterhalb', 'links', 'links oberhalb'][Math.round(w / 45) % 8] };
+}
+function faeuste(grad) { const n = Math.round(grad / 5) / 2; return n < 1 ? 'weniger als eine Faust' : n === 1 ? 'etwa eine Faust' : `etwa ${de(n, n % 1 ? 1 : 0)} Fäuste`; }
+// Beste Fokussiersterne zuerst. Mit Ziel zaehlt vor allem die Naehe, ohne Ziel die Helligkeit.
+function fokusSterne(loc, t, ziel) {
+  const z = ziel && A.altAz(ziel.ra, ziel.dec, loc.lat, loc.lon, t), zielOben = !!z && z.alt > 0;
+  const sterne = FOKUSSTERNE.map(s => Object.assign({}, s, A.altAz(s.ra, s.dec, loc.lat, loc.lon, t)))
+    .filter(s => s.alt >= FOKUS_MIN);
+  for (const s of sterne) {
+    if (zielOben) s.rel = vonNach(z, s);
+    s.rang = (zielOben ? s.rel.abstand : 0) + 10 * s.mag + (s.alt > FOKUS_MAX ? 30 : 0);
+  }
+  return { sterne: sterne.sort((a, b) => a.rang - b.rang), zielOben };
+}
+function fokusZielAuswahl() {
+  $('sZiel').innerHTML = '<option value="">egal, einfach hell</option>' + ZIELE.map(z => `<option value="${esc(z.name)}">${esc(z.name)}</option>`).join('');
+  const n = store.get('fokusZiel', '');
+  $('sZiel').value = ZIELE.some(z => z.name === n) ? n : '';
+}
+let sZeitOpts = '';
+function zeigeFokus() {
+  const l = standort(), jetzt = Date.now(), wahl = +$('sZeit').value || 0, t = Math.max(wahl, jetzt);
+  // naechste 12 volle Stunden; nur neu aufbauen, wenn sich etwas aendert (sonst klappt die offene Auswahl zu)
+  const voll = Math.ceil(jetzt / 3600000) * 3600000;
+  const opts = '<option value="0">jetzt</option>' + [...Array(12)].map((_, i) => voll + i * 3600000).map(x => `<option value="${x}">${hhmm(x, l)} Uhr</option>`).join('');
+  if (opts !== sZeitOpts) { sZeitOpts = opts; $('sZeit').innerHTML = opts; $('sZeit').value = wahl >= voll ? String(wahl) : '0'; }
+  const ziel = ZIELE.find(z => z.name === $('sZiel').value);
+  const { sterne, zielOben } = fokusSterne(l, t, ziel);
+  const so = A.sun(t), hell = A.altAz(so.ra, so.dec, l.lat, l.lon, t).alt > -6;
+  $('sHinweis').textContent = [
+    hell ? (wahl > jetzt ? 'Um diese Zeit ist es noch oder schon wieder hell.' : 'Es ist gerade noch hell. Wähle bei „Wann?“ eine Uhrzeit nach Sonnenuntergang.') : '',
+    ziel && !zielOben ? `${ziel.name} steht dann unter dem Horizont. Gezeigt werden darum einfach die hellsten Sterne.` : ''
+  ].filter(Boolean).join(' ');
+  const wo = s => `${himmel(s.az)} ${s.az.toFixed(0)}° · ${s.alt.toFixed(0)}° hoch`;
+  const rel = s => s.rel ? `${s.rel.abstand.toFixed(0)}° ${s.rel.wo} vom Ziel (${faeuste(s.rel.abstand)})` : '';
+  const b = sterne[0];
+  $('sBest').innerHTML = b ? `<div class="big" style="margin-top:.6rem">${esc(b.name)}</div>
+    <div class="hi">${esc(b.info)}</div>
+    <div class="grid" style="margin-top:.5rem">
+      <div><div class="lab">Richtung</div><div class="mid">${himmel(b.az)} ${b.az.toFixed(0)}°</div></div>
+      <div><div class="lab">Höhe</div><div class="mid">${b.alt.toFixed(0)}°</div><div class="small">${faeuste(b.alt)} über dem Horizont</div></div>
+    </div>${b.rel ? `<div style="margin-top:.4rem">${rel(b)}</div>` : ''}` : '<div class="small">Gerade steht kein heller Stern hoch genug.</div>';
+  $('sListe').innerHTML = sterne.slice(1, 9).map(s => `<div class="ziel" style="cursor:default"><div><div class="zn">${esc(s.name)}</div>
+    <div class="small">${esc(s.info)}</div>${s.rel ? `<div class="small hi">${rel(s)}</div>` : ''}</div>
+    <div class="small" style="text-align:right;white-space:nowrap">${wo(s).replace(' · ', '<br>')}</div></div>`).join('') || '<div class="small">keine weiteren</div>';
+}
+$('sZiel').onchange = () => { store.set('fokusZiel', $('sZiel').value); zeigeFokus(); };
+$('sZeit').onchange = zeigeFokus;
 
 // =====================================================================
 // 3) Nacht-Planer
@@ -556,7 +655,7 @@ const CHECK = [
     'Nur 200 mm: mit dem Polsucher feinjustieren (Tab Polsucher)', 'Kamera aufsetzen, Schrauben fest, Finger weg vom Stativ']],
   ['Kamera', [
     'Modus M, RAW, Bildstabilisator aus', 'Fokus manuell (MF), Weißabgleich ca. 4000 K', 'Selbstauslöser 2 s oder Intervall-Timer, Display dunkel',
-    'Fokus an hellem Stern (Lupe / Bahtinov), Ring mit Klebeband sichern', 'Heizband an', 'Probebild: in die Ecken zoomen, Sterne rund?']],
+    'Fokus an hellem Stern (Tab Fokus, Lupe / Bahtinov), Ring mit Klebeband sichern', 'Heizband an', 'Probebild: in die Ecken zoomen, Sterne rund?']],
   ['Am Ende', [
     'Darks: Deckel drauf, gleiche Zeit und ISO, 15–20 Bilder', 'Flats mit dem Flatpanel (Tab Flatpanel): ISO 100, Fokus und Blende nicht verstellen, Hälfte mit Panel um 180° gedreht', 'Flat-Darks: Deckel drauf, gleiche Zeit und ISO wie die Flats, 20–30 Bilder', 'Logbuch-Eintrag gemacht',
     'Nomad und Ausrichthilfe aus', 'Objektivdeckel erst drauf, wenn das Objektiv trocken ist']]
@@ -820,11 +919,12 @@ function zielAuswahl() {
   $('nZiel').innerHTML = '<option value="">kein bestimmtes Ziel</option>' + opts;
   $('bZiel').innerHTML = '<option value="">Himmelsäquator (ungünstigster Fall)</option>' + opts;
   $('nZiel').value = n || (ZIELE.length ? '0' : ''); $('bZiel').value = b || (ZIELE.length ? '0' : '');
+  fokusZielAuswahl();
   $('gZielListe').innerHTML = ZIELE.map(z => `<option value="${esc(z.name)}">`).join('');
 }
 fetch('ziele.json').then(r => r.json()).then(j => { ZIELE = j.ziele; zielAuswahl(); belichtungObjektiv(false); aktualisiere(); })
   .catch(e => { $('ziele').textContent = 'Zielliste nicht ladbar: ' + e; zielAuswahl(); belichtungObjektiv(false); aktualisiere(); });
 zeigeTab(tab);
-setInterval(() => { if (tab === 'ausrichten') zeigeZiele(); if (tab === 'polsucher') zeichnePolsucher(); }, 10000);
+setInterval(() => { if (tab === 'ausrichten') zeigeZiele(); if (tab === 'polsucher') zeichnePolsucher(); if (tab === 'fokus') zeigeFokus(); }, 10000);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

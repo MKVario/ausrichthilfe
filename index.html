@@ -93,6 +93,7 @@
   <nav id="nav">
     <button data-t="ausrichten">Ausrichten</button>
     <button data-t="polsucher">Polsucher</button>
+    <button data-t="fokus">Fokus</button>
     <button data-t="nacht">Nacht</button>
     <button data-t="belichtung">Belichtung</button>
     <button data-t="liste">Checkliste</button>
@@ -163,6 +164,36 @@
     <p class="small">So prüfst du das einmal bei Tag: Durch den Polsucher auf einen fernen Mast oder Baum schauen. Steht er auf dem Kopf, Häkchen setzen. Steht er richtig herum, Häkchen weg.</p>
     <p class="small"><b>So geht's:</b> Wiege grob einnorden (Tab Ausrichten). Polsucher-Licht auf kleinste Stufe, die 12 im Strichkreuz nach oben drehen. Dann den Stern mit den beiden Stellschrauben der Wiege genau an die Stelle auf dem Kreis schieben, die hier gezeigt wird. Die Anzeige läuft mit der Uhrzeit mit.</p>
     <p class="small" id="polHinweis"></p>
+  </div>
+</section>
+
+<!-- ============ FOKUS ============ -->
+<section id="t-fokus" class="tab">
+  <div class="card">
+    <h2>Stern zum Scharfstellen</h2>
+    <div class="row">
+      <div><label class="f">Was willst du danach fotografieren?</label><select id="sZiel"></select></div>
+      <div style="flex:0 0 8.5rem"><label class="f">Wann?</label><select id="sZeit"></select></div>
+    </div>
+    <div id="sHinweis" class="small hi"></div>
+    <div id="sBest"></div>
+  </div>
+  <div class="card">
+    <h2>Andere helle Sterne</h2>
+    <div class="small">Zum Scharfstellen geht jeder davon. Beste Wahl zuerst.</div>
+    <div id="sListe"></div>
+  </div>
+  <div class="card small">
+    <b>So stellst du scharf:</b><br>
+    1. Zoom zuerst auf die Brennweite stellen, mit der du fotografierst. Danach nicht mehr zoomen.<br>
+    2. Fokus auf MF, Blende ganz offen. Den Stern in die Bildmitte holen.<br>
+    3. Live-Bild maximal vergrößern und am Fokusring drehen, bis der Stern ein möglichst kleiner Punkt ist. Einmal darüber hinaus drehen und wieder zurück, dann siehst du den kleinsten Punkt am besten.<br>
+    4. Ab 100 mm geht es mit der Bahtinov-Kappe genauer: Der mittlere Strahl muss genau in der Mitte zwischen den beiden anderen liegen. <b>Kappe danach wieder abnehmen.</b><br>
+    5. Fokusring mit Klebeband sichern, dann zum Ziel schwenken und ein Probebild machen.<br>
+    6. Nach etwa einer Stunde oder wenn es deutlich kälter wird: Schärfe noch einmal prüfen.
+  </div>
+  <div class="card small">
+    <b>Eine Faust</b> bei ausgestrecktem Arm sind etwa 10° am Himmel. Ein sehr heller Punkt, der hier nicht steht und kaum funkelt, ist wahrscheinlich ein Planet (z. B. Jupiter oder Venus). Auch darauf kannst du scharfstellen.
   </div>
 </section>
 
