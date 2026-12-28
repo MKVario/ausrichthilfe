@@ -859,7 +859,7 @@ function fMeineZeigen() {
     if (fLoeschen) b.style.outline = '3px dashed #ff4a3d';
     b.setAttribute('aria-label', 'Meine Farbe #' + c);
     b.onclick = () => {
-      if (fLoeschen) { store.set('meineFarben', store.get('meineFarben', []).filter(x => x !== c)); fMeineZeigen(); return; }
+      if (fLoeschen) { store.set('meineFarben', store.get('meineFarben', []).filter(x => x !== c)); fMeineZeigen(); fPulsFarbenZeigen(); return; }
       $('fCol').value = '#' + c; fSend('col=' + c);
     };
     box.appendChild(b);
@@ -873,7 +873,7 @@ function fMeineZeigen() {
 $('fColSave').onclick = () => {
   const c = $('fCol').value.slice(1).toLowerCase(), liste = store.get('meineFarben', []);
   if (!liste.includes(c)) { liste.push(c); store.set('meineFarben', liste); }
-  fLoeschen = false; fMeineZeigen();
+  fLoeschen = false; fMeineZeigen(); fPulsFarbenZeigen();
 };
 $('fColDel').onclick = () => { fLoeschen = !fLoeschen; fMeineZeigen(); };
 fMeineZeigen();
@@ -941,11 +941,11 @@ $('fConn').onclick = async () => {
   } catch (e) { $('fStatus').textContent = 'Fehler: ' + e.message; }
 };
 
-// Einmal kurz aufleuchten: Panel aus, Vorlauf, warmweiß an, nach der Leuchtdauer wieder aus.
+// Einmal kurz aufleuchten: Panel aus, Vorlauf, in der gewählten Farbe an, nach der Leuchtdauer wieder aus.
 // Die Zeit misst die App, darum geht es auch mit der vorhandenen Firmware.
 // "mode" schaltet immer ein und "pwr" schaltet um, zusammen in einem Befehl ist das Panel danach sicher aus.
 const F_AUS = 'mode=2&pwr=1';
-const F_PULS_STD = { zeit: 1, vor: 5, bri: 3 };
+const F_PULS_STD = { zeit: 1, vor: 5, bri: 3, farbe: F_FARBEN[0] };
 let fPulsLauf = null;
 const fWarte = ms => new Promise(r => setTimeout(r, Math.max(0, ms)));
 const fSchreib = txt => { if (!fCmd) throw new Error('nicht verbunden'); return fCmd.writeValue(new TextEncoder().encode(txt)); };
@@ -959,17 +959,35 @@ async function fSicherAus() {
   }
   return false;
 }
+const F_NAMEN = ['Warmweiß', 'Rot', 'Orange', 'Gelb', 'Grün', 'Cyan', 'Blau', 'Violett', 'Magenta'];
+let fPulsFarbe = F_FARBEN[0];
+function fPulsFarbenZeigen() {
+  const eigene = store.get('meineFarben', []).filter(c => !F_FARBEN.includes(c)), box = $('fPulsFarben');
+  if (!F_FARBEN.includes(fPulsFarbe) && !eigene.includes(fPulsFarbe)) fPulsFarbe = F_FARBEN[0];   // eigene Farbe wurde gelöscht
+  const name = c => F_NAMEN[F_FARBEN.indexOf(c)] || 'eigene Farbe';
+  box.innerHTML = '';
+  [...F_FARBEN, ...eigene].forEach(c => {
+    const b = document.createElement('button'), an = c === fPulsFarbe;
+    b.className = 'sw' + (an ? ' an' : ''); b.style.background = '#' + c;
+    b.setAttribute('aria-label', name(c)); b.setAttribute('aria-pressed', an);
+    b.onclick = () => { fPulsFarbe = c; fPulsSpeichern(); };
+    box.appendChild(b);
+  });
+  $('fPulsFarbeName').textContent = name(fPulsFarbe);
+}
+function fPulsSpeichern() { const w = fPulsWerte(); store.set('flatPuls', w); fPulsZeige(w); }
 function fPulsWerte() {
   const zahl = (id, std, min, max) => { const roh = $(id).value.trim().replace(',', '.'), x = +roh; return roh === '' || !isFinite(x) ? std : Math.min(max, Math.max(min, x)); };
-  return { zeit: zahl('fPulsZeit', F_PULS_STD.zeit, 0.1, 60), vor: zahl('fPulsVor', F_PULS_STD.vor, 0, 120), bri: +$('fPulsBri').value };
+  return { zeit: zahl('fPulsZeit', F_PULS_STD.zeit, 0.1, 60), vor: zahl('fPulsVor', F_PULS_STD.vor, 0, 120), bri: +$('fPulsBri').value, farbe: fPulsFarbe };
 }
 function fPulsZeige(w) {
   const txt = x => String(x).replace('.', ',');
   $('fPulsZeit').value = txt(w.zeit); $('fPulsVor').value = txt(w.vor); $('fPulsBri').value = w.bri;
+  fPulsFarbe = w.farbe; fPulsFarbenZeigen();
   $('fPulsStart').textContent = `${txt(w.zeit)} s leuchten` + (w.vor ? ` (in ${txt(w.vor)} s)` : '');
 }
 fPulsZeige({ ...F_PULS_STD, ...store.get('flatPuls', {}) });
-['fPulsZeit', 'fPulsVor', 'fPulsBri'].forEach(id => $(id).onchange = () => { const w = fPulsWerte(); store.set('flatPuls', w); fPulsZeige(w); });
+['fPulsZeit', 'fPulsVor', 'fPulsBri'].forEach(id => $(id).onchange = fPulsSpeichern);
 $('fPulsStart').onclick = async () => {
   if (fPulsLauf) return;
   if (!fCmd) { $('fPulsMsg').textContent = 'Erst oben mit dem Flatpanel verbinden.'; return; }
@@ -987,7 +1005,8 @@ $('fPulsStart').onclick = async () => {
     if (!lauf.stop) {
       $('fPulsZahl').textContent = '';
       gesendet = true;
-      await fSchreib('prog=0&bri=' + w.bri);
+      const i = F_FARBEN.indexOf(w.farbe);
+      await fSchreib((i >= 0 ? 'prog=' + i : 'col=' + w.farbe) + '&bri=' + w.bri);
       const ende = performance.now() + w.zeit * 1000;
       for (let rest; !lauf.stop && (rest = ende - performance.now()) > 0;) await fWarte(Math.min(rest, 100));
     }

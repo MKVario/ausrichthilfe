@@ -74,6 +74,7 @@
   .wrap button.sw { width:40px; height:40px; flex:0 0 40px; padding:0; border:2px solid var(--line); }
   a { color:var(--fg); }
   #fPulsDunkel { position:fixed; inset:0; z-index:50; background:#000; color:#3a0a07; display:flex; flex-direction:column; align-items:center; justify-content:center; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .wrap button.sw.an { outline:3px solid var(--hi); outline-offset:2px; }
   #fPulsZahl { font-size:3rem; font-variant-numeric:tabular-nums; }
 </style>
 </head>
@@ -357,11 +358,12 @@
       <div><label class="f" for="fPulsZeit">Leuchtdauer (s)</label><input type="text" id="fPulsZeit" inputmode="decimal"></div>
       <div><label class="f" for="fPulsVor">Vorlauf (s)</label><input type="text" id="fPulsVor" inputmode="decimal"></div>
     </div>
-    <label class="f" for="fPulsBri">Helligkeit (warmweiß)</label>
+    <div class="lab" style="margin-top:.4rem">Farbe: <span id="fPulsFarbeName"></span></div><div class="wrap" id="fPulsFarben" style="margin:.3rem 0"></div>
+    <label class="f" for="fPulsBri">Helligkeit</label>
     <select id="fPulsBri"><option value="3">Stufe 1 (am dunkelsten)</option><option value="2">Stufe 2</option><option value="1">Stufe 3</option><option value="0">Stufe 4 (am hellsten)</option></select>
     <button id="fPulsStart"></button>
     <div class="small" id="fPulsMsg" role="status"></div>
-    <p class="small">Beim Antippen geht das Panel aus und der Vorlauf beginnt. Dann leuchtet es einmal und bleibt aus. Zu hell im Foto: Leuchtdauer verkürzen, zum Beispiel auf 0,5 s. Die App muss dabei offen bleiben, der Bildschirm wird so lange schwarz.</p>
+    <p class="small">Beim Antippen geht das Panel aus und der Vorlauf beginnt. Dann leuchtet es einmal und bleibt aus. Eigene Farben speicherst du unten bei Lightpainting. Zu hell im Foto: Leuchtdauer verkürzen, zum Beispiel auf 0,5 s. Die App muss dabei offen bleiben, der Bildschirm wird so lange schwarz.</p>
   </div>
   <div class="card" id="fM0">
     <label class="f">Helligkeit Rotlicht</label><input type="range" id="fRed" min="0" max="5" value="0">
