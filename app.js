@@ -137,21 +137,28 @@ function zeigeWetter(t, p, tr) {
   pill.hidden = !warn; pill.textContent = 'Druck fällt'; pill.classList.toggle('warn', warn);
 }
 
+async function ahVerbinde(dev) {
+  const srv = await dev.gatt.connect();
+  const svc = await srv.getPrimaryService(SVC);
+  const cmd = await svc.getCharacteristic(CMD);
+  const sta = await svc.getCharacteristic(STA);
+  sta.addEventListener('characteristicvaluechanged', onStatus);
+  await sta.startNotifications();
+  cmdChar = cmd;
+  $('conn').textContent = 'verbunden mit ' + (dev.name || 'Ausrichthilfe');
+  await send('T,' + Date.now());
+  updButtons();
+  await updAh.verbunden(dev, svc);
+}
+let ahDev = null;
 $('btnConn').onclick = async () => {
   if (!navigator.bluetooth) { $('conn').textContent = 'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nehmen.'; return; }
   try {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
-    dev.addEventListener('gattserverdisconnected', () => { cmdChar = null; $('conn').textContent = 'getrennt'; $('pAkku').hidden = true; $('pWetter').hidden = true; updButtons(); });
+    if (dev !== ahDev) dev.addEventListener('gattserverdisconnected', () => { cmdChar = null; $('conn').textContent = 'getrennt'; $('pAkku').hidden = true; $('pWetter').hidden = true; updButtons(); updAh.getrennt(); });
+    ahDev = dev;
     $('conn').textContent = 'verbinde ...';
-    const srv = await dev.gatt.connect();
-    const svc = await srv.getPrimaryService(SVC);
-    cmdChar = await svc.getCharacteristic(CMD);
-    const sta = await svc.getCharacteristic(STA);
-    sta.addEventListener('characteristicvaluechanged', onStatus);
-    await sta.startNotifications();
-    $('conn').textContent = 'verbunden mit ' + (dev.name || 'Ausrichthilfe');
-    await send('T,' + Date.now());
-    updButtons();
+    await ahVerbinde(dev);
   } catch (e) { $('conn').textContent = 'Fehler: ' + e.message; }
 };
 
@@ -929,12 +936,13 @@ async function fVerbinde(dev) {
   await sta.startNotifications();
   try { fZeige(JSON.parse(new TextDecoder().decode(await sta.readValue()))); } catch (e) {}
   $('fStatus').textContent = 'verbunden mit ' + (dev.name || 'Flatpanel');
+  await updFp.verbunden(dev, svc);
 }
 $('fConn').onclick = async () => {
   if (!navigator.bluetooth) { $('fStatus').textContent = 'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nehmen.'; return; }
   try {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [F_SVC] }] });
-    if (dev !== fDev) dev.addEventListener('gattserverdisconnected', () => { fCmd = null; $('fStatus').textContent = 'getrennt'; $('pFlat').hidden = true; });
+    if (dev !== fDev) dev.addEventListener('gattserverdisconnected', () => { fCmd = null; $('fStatus').textContent = 'getrennt'; $('pFlat').hidden = true; updFp.getrennt(); });
     fDev = dev;
     $('fStatus').textContent = 'verbinde ...';
     await fVerbinde(dev);
@@ -1021,6 +1029,164 @@ let fHalteUhr = 0;
 $('fPulsDunkel').addEventListener('pointerdown', () => { clearTimeout(fHalteUhr); fHalteUhr = setTimeout(() => { if (fPulsLauf) fPulsLauf.stop = true; }, 1000); });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('fPulsDunkel').addEventListener(t, () => clearTimeout(fHalteUhr)));
 $('fPulsDunkel').addEventListener('contextmenu', e => e.preventDefault());
+
+// =====================================================================
+// 8) Firmware-Update per Bluetooth (Ablauf: siehe firmware/src/ble_update.h, Dateien: Ordner update/)
+// =====================================================================
+let fwListe = null;
+const fwWarte = ms => new Promise(r => setTimeout(r, ms));
+const fwFrist = (p, ms, txt) => { let u; return Promise.race([p, new Promise((_, n) => { u = setTimeout(() => n(new Error(txt)), ms); })]).finally(() => clearTimeout(u)); };
+const fwText = v => new TextDecoder().decode(v);
+
+class FwUpdate {
+  // c: schluessel in firmware.json, id im Geraet, tab, steuer/daten = Charakteristiken, box = Element, verbinde(dev)
+  constructor(c) { this.c = c; this.dev = null; this.st = null; this.da = null; this.version = null; this.alt = false; this.laeuft = false; this.msg = ''; this.proz = 0; }
+  get neu() { return fwListe && fwListe[this.c.schluessel]; }
+  // nach jedem Verbinden: Version lesen. Aeltere Firmware kennt die Charakteristik noch nicht.
+  async verbunden(dev, svc) {
+    this.dev = dev; this.alt = false;
+    try {
+      const st = await svc.getCharacteristic(this.c.steuer), da = await svc.getCharacteristic(this.c.daten);
+      const v = parseInt(fwText(await st.readValue()).split(';')[1], 10);
+      this.st = st; this.da = da; this.version = v; store.set('fw.' + this.c.schluessel, v);
+    } catch (e) {
+      this.st = this.da = this.version = null; this.alt = e.name === 'NotFoundError';
+    }
+    if (!this.laeuft) this.msg = '';
+    this.zeige(); fwPille();
+    fwLaden();
+  }
+  getrennt() { this.st = this.da = null; if (this.ab) this.ab(new Error('Verbindung getrennt')); this.zeige(); }
+  zeige() {
+    const b = $(this.c.box), n = this.neu, name = this.c.name;
+    if (this.laeuft) {
+      if (!b.querySelector('.akkubar')) b.innerHTML = `<h2>Firmware-Update</h2><div class="akku"><div class="akkubar"><div></div></div><span class="hi"></span></div><p class="small"></p>`;
+      b.hidden = false;
+      b.querySelector('.akkubar > div').style.width = this.proz + '%'; b.querySelector('.akku span').textContent = Math.floor(this.proz) + ' %';
+      b.querySelector('p').textContent = this.msg; return;
+    }
+    const msg = this.msg ? `<p class="hi">${esc(this.msg)}</p>` : '';
+    b.innerHTML = ''; b.hidden = true;
+    if (this.alt && n) {
+      b.innerHTML = `<h2>Update per Knopfdruck einrichten</h2><p class="small">Dafür braucht ${esc(name)} einmal von Hand Firmware ${n.version}. Danach reicht hier ein Knopf.</p>
+        <details><summary>So geht es</summary><ol class="small"><li><a href="update/${esc(n.datei)}" download>${esc(n.datei)}</a> herunterladen.</li>${this.c.schritte.map(x => `<li>${x}</li>`).join('')}</ol>
+        <p class="small">Schon aufgespielt? Dann Bluetooth am Handy einmal aus- und wieder einschalten und neu verbinden.</p></details>`;
+      b.hidden = false;
+    } else if (this.st && n && this.version < n.version) {
+      b.innerHTML = `<h2>Neue Firmware verfügbar</h2><p>Version ${n.version} (installiert: ${this.version})</p><p class="small">${esc(n.neu)}</p>${msg}<button data-u>Update</button>
+        <p class="small">Dauert ein paar Minuten. Handy daneben legen, App offen lassen.</p>`;
+      b.hidden = false;
+    } else if (this.st) {
+      b.innerHTML = `${msg}<details><summary class="small">Firmware ${this.version}${n ? ' · aktuell' : ''}</summary>${n && this.version === n.version ? '<button data-u>Dieselbe Version noch einmal aufspielen</button>' : ''}</details>`;
+      b.hidden = false;
+    } else if (msg) { b.innerHTML = `<h2>Firmware-Update</h2>${msg}`; b.hidden = false; }
+    const k = b.querySelector('[data-u]'); if (k) k.onclick = () => this.start();
+  }
+  melde(txt, proz) { this.msg = txt; if (proz !== undefined) this.proz = proz; this.zeige(); }
+
+  async start() {
+    if (this.laeuft || !this.st) return;
+    const n = this.neu, dev = this.dev; let sperre = null;
+    this.laeuft = true; this.melde('Lade Firmware …', 0);
+    try { sperre = await navigator.wakeLock.request('screen'); } catch (e) {}
+    const wach = async () => { if (document.visibilityState === 'visible') try { sperre = await navigator.wakeLock.request('screen'); } catch (e) {} };
+    document.addEventListener('visibilitychange', wach);
+    let ende;
+    try {
+      const datei = await this.holen(n);
+      this.melde('Starte die Übertragung …', 0);
+      await this.uebertragen(datei, n);
+      this.melde('Übertragen und geprüft. Das Gerät startet neu …', 100);
+      ende = await this.neuVerbinden(dev, n);
+    } catch (e) { ende = `Update nicht fertig: ${e.message.replace(/[.?]*$/, m => m || '.')} Die bisherige Version ist weiter drauf. Bitte noch einmal versuchen.`; }
+    document.removeEventListener('visibilitychange', wach);
+    if (sperre) sperre.release().catch(() => {});
+    this.laeuft = false; this.melde(ende); fwPille();
+  }
+  async holen(n) {
+    let r;
+    try { r = await fetch(`update/${n.datei}?v=${n.version}`); } catch (e) { throw new Error('Firmware nicht geladen, kein Internet'); }
+    if (!r.ok) throw new Error('Firmware nicht geladen (' + r.status + ')');
+    const d = new Uint8Array(await r.arrayBuffer());
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', d))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (d.length !== n.groesse || h !== n.sha256) throw new Error('Die geladene Datei ist unvollständig oder veraltet');
+    return d;
+  }
+  async uebertragen(d, n) {
+    const st = this.st, da = this.da;
+    let paket = 0, fenster = 0, gesendet = 0, ok = 0, fertig = false, fehler = null, wecker = null;
+    const wecke = () => { if (wecker) { const w = wecker; wecker = null; w(); } };
+    this.ab = e => { fehler = fehler || e; wecke(); };
+    const horch = ev => {
+      const [art, a, b] = fwText(ev.target.value).split(',');
+      if (art === 'S') { paket = +a; fenster = +b; }
+      else if (art === 'P') ok = Math.max(ok, +a);
+      else if (art === 'R') { ok = Math.max(ok, +a); gesendet = +a; }
+      else if (art === 'F') fertig = true;
+      else if (art === 'X') fehler = new Error(fwText(ev.target.value).slice(2));
+      wecke();
+    };
+    // Es darf immer nur ein Bluetooth-Befehl unterwegs sein. Ist gerade ein anderer dran, kurz warten.
+    const schreib = async f => { for (let i = 0; ; i++) { try { return await f(); } catch (e) { if (fehler) throw fehler; if (!this.st || i > 50) throw e; await fwWarte(20); } } };
+    const warte = async (ms, txt) => { if (!fehler && !fertig) await fwFrist(new Promise(r => { wecker = r; }), ms, txt); };
+    st.addEventListener('characteristicvaluechanged', horch);
+    try {
+      await schreib(() => st.startNotifications());
+      await schreib(() => st.writeValueWithResponse(new TextEncoder().encode(`B,${this.c.id},${d.length},${n.md5}`)));
+      while (!paket) { if (fehler) throw fehler; await warte(12000, this.c.stumm); }
+      const t0 = performance.now(); let gezeigt = 0;
+      while (!fertig) {
+        if (fehler) throw fehler;
+        const len = Math.min(paket, d.length - gesendet);
+        if (len > 0 && gesendet + len - ok <= fenster) {
+          const p = new Uint8Array(4 + len), pos = gesendet;
+          new DataView(p.buffer).setUint32(0, pos, true); p.set(d.subarray(pos, pos + len), 4);
+          gesendet = pos + len;
+          await schreib(() => da.writeValueWithoutResponse(p));
+        } else await warte(25000, 'Das Gerät antwortet nicht mehr');
+        const t = performance.now();
+        if (t - gezeigt > 300) {
+          gezeigt = t; const rest = ok > 50000 ? Math.ceil((d.length - ok) * (t - t0) / ok / 1000) : 0;
+          this.melde(`Übertrage Version ${n.version} …` + (rest ? ` noch etwa ${rest >= 90 ? Math.round(rest / 60) + ' min' : rest + ' s'}` : ''), ok / d.length * 100);
+        }
+      }
+    } catch (e) {
+      if (!this.st && gesendet === d.length && ok > d.length - 8192) return;   // Neustart war schneller als die Meldung: Version nachsehen
+      if (!fertig) { if (this.st) await st.writeValueWithResponse(new TextEncoder().encode('A')).catch(() => {}); throw e; }
+    } finally { this.ab = null; st.removeEventListener('characteristicvaluechanged', horch); }
+  }
+  // Das Geraet startet neu: wieder verbinden und nachsehen, welche Version jetzt laeuft
+  async neuVerbinden(dev, n) {
+    const ende = performance.now() + 60000;
+    await fwWarte(3000); try { dev.gatt.disconnect(); } catch (e) {}
+    await fwWarte(3000);
+    this.version = null;
+    while (performance.now() < ende) {
+      try { await fwFrist(this.c.verbinde(dev), 15000, 'keine Verbindung'); if (this.version) break; } catch (e) { try { dev.gatt.disconnect(); } catch (x) {} }
+      await fwWarte(1500);
+    }
+    if (!this.version) return `Version ${n.version} ist übertragen. Bitte neu verbinden, dann steht hier die Version.`;
+    return this.version === n.version ? `Update fertig, Version ${n.version} läuft.` : `Das Gerät ist zur Version ${this.version} zurückgekehrt. Bitte noch einmal versuchen.`;
+  }
+}
+const FW_WLAN = (netz, adr) => [`Das Handy mit dem WLAN „${netz}“ verbinden (Passwort „sternenhimmel“). Die Meldung „kein Internet“ mit „verbunden bleiben“ bestätigen.`, `Im Browser <b>${adr}</b> öffnen, die Datei auswählen und auf „Hochladen“ tippen.`, 'Warten, bis das Gerät neu gestartet ist, dann hier neu verbinden.'];
+const updAh = new FwUpdate({ schluessel: 'ausrichthilfe', id: 'AH', name: 'die Ausrichthilfe', tab: 'ausrichten', box: 'uAh', verbinde: d => ahVerbinde(d),
+  steuer: '7a1c0004-8f3b-4c55-9e1a-6d2b5a7c0001', daten: '7a1c0005-8f3b-4c55-9e1a-6d2b5a7c0001',
+  stumm: 'Die Ausrichthilfe antwortet nicht. Ist dort noch das Menü offen?',
+  schritte: ['An der Ausrichthilfe: Taste lang drücken, im Menü „Handy verbinden“ öffnen.', ...FW_WLAN('Ausrichthilfe', 'http://192.168.4.1')] });
+const updFp = new FwUpdate({ schluessel: 'flatpanel', id: 'FP', name: 'das Flatpanel', tab: 'flat', box: 'uFp', verbinde: d => fVerbinde(d),
+  steuer: '7a1c0104-8f3b-4c55-9e1a-6d2b5a7c0001', daten: '7a1c0105-8f3b-4c55-9e1a-6d2b5a7c0001',
+  stumm: 'Das Flatpanel antwortet nicht', schritte: FW_WLAN('Flatpanel', 'http://192.168.4.1/update') });
+// Hinweis oben in der App, auch ohne Verbindung: zuletzt gesehene Version ist aelter als die neueste
+function fwPille() {
+  const u = [updAh, updFp].find(x => x.neu && store.get('fw.' + x.c.schluessel, Infinity) < x.neu.version);
+  $('pUpd').hidden = !u; if (u) $('pUpd').onclick = () => zeigeTab(u.c.tab);
+}
+async function fwLaden() {
+  try { const r = await fetch('update/firmware.json', { cache: 'no-cache' }); if (r.ok) fwListe = await r.json(); } catch (e) {}
+  [updAh, updFp].forEach(x => { if (!x.laeuft) x.zeige(); }); fwPille();
+}
+fwLaden();
 
 // =====================================================================
 // Start

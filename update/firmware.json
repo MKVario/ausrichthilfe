@@ -1,0 +1,18 @@
+{
+ "ausrichthilfe": {
+  "version": 4,
+  "datei": "ausrichthilfe.bin",
+  "groesse": 1368704,
+  "md5": "cdc420c2b7567462d38aedc970bca1ca",
+  "sha256": "a73b5e304bc63049b44455ec90287bfc6e0849e6295cc97fc67c616bf564f799",
+  "neu": "Update per Knopfdruck aus der App. Fernauslöser: Das Flatpanel kann bei jedem Bild kurz aufleuchten."
+ },
+ "flatpanel": {
+  "version": 2,
+  "datei": "flatpanel.bin",
+  "groesse": 1387120,
+  "md5": "d3c0a64380135c03541175b8d606dc4d",
+  "sha256": "0b8881dc8a6145a05da5639eab86645e80c03fe0c6a2eb1e8d7272f4a01c9d6e",
+  "neu": "Update per Knopfdruck aus der App."
+ }
+}
