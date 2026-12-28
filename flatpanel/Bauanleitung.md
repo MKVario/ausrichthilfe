@@ -86,3 +86,7 @@ Im roten Licht braucht das Panel nur ca. 40-60 mA (mit WLAN ca. 100 mA). Manche 
 - Rechnerisch geprüft mit einer Lichtsimulation (Monte-Carlo, weiße Wände 85 %, Streuscheibe 40 % Durchlass). Varianten mit Kegel auf der Rückwand oder zweiter Streuscheibe im Lichtring waren schlechter.
 - 3,3-V-Datensignal an 5-V-LEDs funktioniert fast immer. Flackern die LEDs: eine Diode (1N4148 / 1N5817) in die +5V-Leitung zu den LEDs, dann reicht das Signal sicher.
 - Maße ändern: `flatpanel_generator.py` (Python + cadquery), erzeugt alle STEP-Dateien neu.
+
+## Firmware-Update aus der App
+
+Ab Firmware 2: In der App im Tab Flatpanel verbinden. Gibt es eine neuere Version, erscheint der Knopf **Update**. Während der Übertragung sind LEDs und WLAN aus, danach startet das Panel neu. Bricht die Übertragung ab, bleibt die bisherige Version drauf.

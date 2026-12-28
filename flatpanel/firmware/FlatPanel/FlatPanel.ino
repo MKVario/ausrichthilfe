@@ -32,6 +32,9 @@
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLE2902.h>
+#include "ble_update.h"
+
+const int FW_VERSION = 2;   // bei jeder neuen Version erhoehen, die App vergleicht damit (siehe update/README.md)
 
 // ---------- Anpassen ----------
 #ifndef PANEL
@@ -372,14 +375,17 @@ void handleUpdateDone() {
 #define BLE_SVC "7a1c0101-8f3b-4c55-9e1a-6d2b5a7c0001"
 #define BLE_CMD "7a1c0102-8f3b-4c55-9e1a-6d2b5a7c0001"
 #define BLE_STA "7a1c0103-8f3b-4c55-9e1a-6d2b5a7c0001"
-BLECharacteristic *bleState = nullptr;
+#define BLE_UPD "7a1c0104-8f3b-4c55-9e1a-6d2b5a7c0001"   // Firmware-Update: Steuerung, siehe ble_update.h
+#define BLE_UPDD "7a1c0105-8f3b-4c55-9e1a-6d2b5a7c0001"  // Firmware-Update: Daten
+BLECharacteristic *bleState = nullptr, *bleUpd = nullptr;
+BleUpdate update;
 volatile bool bleConnected = false;
 String blePending;
 portMUX_TYPE bleMux = portMUX_INITIALIZER_UNLOCKED;
 String lastSent;
 class SrvCb : public BLEServerCallbacks {
   void onConnect(BLEServer *s) override { bleConnected = true; lastSent = ""; }
-  void onDisconnect(BLEServer *s) override { bleConnected = false; s->startAdvertising(); }
+  void onDisconnect(BLEServer *s) override { bleConnected = false; update.getrennt(); s->startAdvertising(); }
 };
 class CmdCb : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic *c) override {
@@ -387,17 +393,40 @@ class CmdCb : public BLECharacteristicCallbacks {
     portENTER_CRITICAL(&bleMux); blePending = v; portEXIT_CRITICAL(&bleMux);
   }
 };
+// Lesen liefert immer die Version, auch nachdem die App etwas geschrieben hat
+void bleUpdVersion() { char b[12]; int n = snprintf(b, sizeof(b), "FP;%d", FW_VERSION); bleUpd->setValue((uint8_t *)b, n); }
+class UpdCb : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c, ble_gap_conn_desc *desc) override {
+    const uint8_t *d = c->getData(); size_t n = c->getLength();
+    if (c != bleUpd) { update.daten(d, n); return; }
+    if (n && d[0] == 'B') {
+      BLEServer *srv = BLEDevice::getServer();
+      update.paket = min<int>(srv->getPeerMTU(desc->conn_handle) - 3, 244) - 4;
+      srv->requestConnParams(desc->conn_handle, 9, 12, 0, 500);   // schnelle Verbindung fuer die Uebertragung
+    }
+    update.steuerung(d, n);
+    bleUpdVersion();
+  }
+};
 void bleInit() {
   BLEDevice::init("Flatpanel");
-  BLEDevice::setMTU(185);                      // Zustand (rund 150 Zeichen) passt so in eine Meldung
+  BLEDevice::setMTU(247);                      // Zustand passt in eine Meldung, Update-Pakete in ein Funkpaket
   BLEServer *srv = BLEDevice::createServer();
   srv->setCallbacks(new SrvCb());
-  BLEService *svc = srv->createService(BLE_SVC);
+  BLEService *svc = srv->createService(BLEUUID(BLE_SVC), 20);   // 20 = Platz fuer alle Charakteristiken
   BLECharacteristic *cmd = svc->createCharacteristic(BLE_CMD, BLECharacteristic::PROPERTY_WRITE);
   cmd->setCallbacks(new CmdCb());
   bleState = svc->createCharacteristic(BLE_STA, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
   bleState->addDescriptor(new BLE2902());
   String st = stateJson(); bleState->setValue((uint8_t *)st.c_str(), st.length());
+  // neue Charakteristiken immer hinten anhaengen: das Handy merkt sich die Reihenfolge
+  bleUpd = svc->createCharacteristic(BLE_UPD, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_NOTIFY);
+  bleUpd->addDescriptor(new BLE2902());
+  BLECharacteristic *updDaten = svc->createCharacteristic(BLE_UPDD, BLECharacteristic::PROPERTY_WRITE_NR);
+  static UpdCb updCb;
+  bleUpd->setCallbacks(&updCb); updDaten->setCallbacks(&updCb);
+  update.begin("FP", [](const char *t) { bleUpd->setValue((uint8_t *)t, strlen(t)); bleUpd->notify(); bleUpdVersion(); });
+  bleUpdVersion();
   svc->start();
   BLEAdvertising *adv = BLEDevice::getAdvertising();
   adv->addServiceUUID(BLE_SVC);
@@ -463,13 +492,25 @@ void setup() {
   bleInit();
 }
 
+// Firmware-Update aus der App: LEDs und WLAN aus, damit Bluetooth den Funk allein hat. Danach startet das Panel in jedem Fall neu.
+void updateLauf() {
+  fill_solid(leds, NUM_LEDS, CRGB::Black); FastLED.show();
+  if (wifiOn) stopWifi();
+  while (update.aktiv && !update.fertig) { update.schritt(); delay(1); }
+  delay(1500);                                  // letzte Meldung noch zur App schicken
+  ESP.restart();
+}
+
 void loop() {
+  updateBestaetigen();
   if (wifiOn) {
     dns.processNextRequest(); server.handleClient();
     if (wifiOffRequested) { delay(200); stopWifi(); }
   }
   if (restartAt && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
   if (updating) { delay(1); return; }   // waehrend des Updates nur den Upload bedienen
+  update.schritt();
+  if (update.aktiv) updateLauf();
   pollButton();
   bleHandle();
   render();

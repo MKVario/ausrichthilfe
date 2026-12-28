@@ -133,6 +133,10 @@ Oben wählst du den **Standort** (GPS vom Handy oder ein fester Ort). Alle Berei
 
 Die Firmware braucht dafür das Partitionsschema **„Minimal SPIFFS (1.9MB APP with OTA)“** (Arduino-IDE: Werkzeuge > Partition Scheme; PlatformIO ist schon eingestellt), sonst passt WLAN + Bluetooth nicht in den Speicher.
 
+## Firmware-Update aus der App
+
+Ab Firmware 4: In der App mit der Ausrichthilfe verbinden. Gibt es eine neuere Version, steht dort „Neue Firmware verfügbar“ mit dem Knopf **Update**. Am Gerät darf dabei kein Menü offen sein. Bricht die Übertragung ab, bleibt die bisherige Version drauf. Kalibrierung und Einstellungen bleiben erhalten. Neue Versionen bereitstellen: siehe `update/README.md`.
+
 ## Handy verbinden per WLAN: Firmware-Update (und Uhrzeit/Ort von Hand)
 
 Taste lang → Menü → **Handy verbinden**. Handy ins WLAN **Ausrichthilfe** (Passwort `sternenhimmel`, änderbar oben im Programm), im Browser **192.168.4.1** öffnen. Taste am Gerät = fertig.
@@ -171,6 +175,7 @@ Menü → **Fernauslöser**. Das Gerät gibt sich per Bluetooth als Nikon-Fernbe
 - **Modus:** Einzelbild (jeder kurze Druck ein Bild), Bild an Bild, Intervall (mit Pause).
 - **Belichtung:** genau wie an der Kamera einstellen (Modus M, Fokus MF). Die Kamera meldet das Ende der Aufnahme nicht, darum muss das Gerät die Zeit kennen. Kürzer als 1 s: „1 s“ wählen.
 - **Pause, Anzahl** (bis „endlos“), **Start in, Display aus** (10 s bis 5 min oder nie).
+- **Flatpanel:** „aus“ oder die Leuchtdauer (0,3 bis 5 s). Dann leuchtet das LED-Flatpanel bei jedem Bild einmal kurz auf, etwa eine halbe Sekunde nach dem Start der Aufnahme, und geht wieder aus. Dazu kommen **Panel-Farbe** und **Panel-Licht** (Stufe 1 = am dunkelsten). Das Flatpanel verbindet sich von selbst, es darf dabei nicht mit der Handy-App verbunden sein. Nach dem Start steht auf dem Display „Flatpanel bereit“ oder „nicht da“.
 
 **Während der Serie:** „12 von 30“, Restzeit für Bild und Serie, Akkustand. Ist das Display dunkel, weckt ein Druck es nur. Lang drücken stoppt die Serie, das laufende Bild macht die Kamera noch fertig. Bricht die Verbindung ab, wartet das Gerät und holt das Bild nach. Im Modus Einzelbild bleibt das Display an.
 
