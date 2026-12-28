@@ -133,6 +133,10 @@ Oben wählst du den **Standort** (GPS vom Handy oder ein fester Ort). Alle Berei
 
 Die Firmware braucht dafür das Partitionsschema **„Minimal SPIFFS (1.9MB APP with OTA)“** (Arduino-IDE: Werkzeuge > Partition Scheme; PlatformIO ist schon eingestellt), sonst passt WLAN + Bluetooth nicht in den Speicher.
 
+## Firmware-Update aus der App
+
+Ab Firmware 4: In der App mit der Ausrichthilfe verbinden. Gibt es eine neuere Version, steht dort „Neue Firmware verfügbar“ mit dem Knopf **Update**. Am Gerät darf dabei kein Menü offen sein. Bricht die Übertragung ab, bleibt die bisherige Version drauf. Kalibrierung und Einstellungen bleiben erhalten. Neue Versionen bereitstellen: siehe `update/README.md`.
+
 ## Handy verbinden per WLAN: Firmware-Update (und Uhrzeit/Ort von Hand)
 
 Taste lang → Menü → **Handy verbinden**. Handy ins WLAN **Ausrichthilfe** (Passwort `sternenhimmel`, änderbar oben im Programm), im Browser **192.168.4.1** öffnen. Taste am Gerät = fertig.

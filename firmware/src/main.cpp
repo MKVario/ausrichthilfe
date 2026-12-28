@@ -37,6 +37,9 @@
 #include <math.h>
 #include <sys/time.h>
 #include <NimBLEDevice.h>
+#include "ble_update.h"
+
+const int FW_VERSION = 4;   // bei jeder neuen Version erhoehen, die App vergleicht damit (siehe update/README.md)
 
 // Typen vorab: die Arduino-IDE setzt automatisch erzeugte Funktions-Prototypen vor die erste Funktion,
 // dort muessen diese Typen schon bekannt sein.
@@ -1052,7 +1055,10 @@ bool zielAzAlt(const Ziel &z, const Ort &o, float &az, float &alt) {
 #define BLE_SVC "7a1c0001-8f3b-4c55-9e1a-6d2b5a7c0001"
 #define BLE_CMD "7a1c0002-8f3b-4c55-9e1a-6d2b5a7c0001"
 #define BLE_STA "7a1c0003-8f3b-4c55-9e1a-6d2b5a7c0001"
-NimBLECharacteristic *bleStatus = nullptr;
+#define BLE_UPD "7a1c0004-8f3b-4c55-9e1a-6d2b5a7c0001"   // Firmware-Update: Steuerung, siehe ble_update.h
+#define BLE_UPDD "7a1c0005-8f3b-4c55-9e1a-6d2b5a7c0001"  // Firmware-Update: Daten
+NimBLECharacteristic *bleStatus = nullptr, *bleUpd = nullptr;
+BleUpdate update;
 volatile bool bleConnected = false;
 volatile bool kamAn = false;   // Fernausloeser aktiv: dann keine Verbindung zur Handy-App
 String blePending, bleAntwort;
@@ -1060,12 +1066,26 @@ portMUX_TYPE bleMux = portMUX_INITIALIZER_UNLOCKED;
 
 class SrvCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *s, NimBLEConnInfo &i) override { bleConnected = true; }
-  void onDisconnect(NimBLEServer *s, NimBLEConnInfo &i, int grund) override { bleConnected = false; if (!kamAn) NimBLEDevice::startAdvertising(); }
+  void onDisconnect(NimBLEServer *s, NimBLEConnInfo &i, int grund) override { bleConnected = false; update.getrennt(); if (!kamAn) NimBLEDevice::startAdvertising(); }
 };
 class CmdCb : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &i) override {
     String v = String(c->getValue().c_str());
     portENTER_CRITICAL(&bleMux); blePending = v; portEXIT_CRITICAL(&bleMux);
+  }
+};
+// Lesen liefert immer die Version, auch nachdem die App etwas geschrieben hat
+void bleUpdVersion() { char b[12]; int n = snprintf(b, sizeof(b), "AH;%d", FW_VERSION); bleUpd->setValue((uint8_t *)b, n); }
+class UpdCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &i) override {
+    NimBLEAttValue v = c->getValue();
+    if (c != bleUpd) { update.daten(v.data(), v.length()); return; }
+    if (v.length() && v.data()[0] == 'B') {
+      update.paket = min<int>(i.getMTU() - 3, 244) - 4;
+      NimBLEDevice::getServer()->updateConnParams(i.getConnHandle(), 9, 12, 0, 500);   // schnelle Verbindung fuer die Uebertragung
+    }
+    update.steuerung(v.data(), v.length());
+    bleUpdVersion();
   }
 };
 void bleInit() {
@@ -1077,6 +1097,13 @@ void bleInit() {
   NimBLECharacteristic *cmd = svc->createCharacteristic(BLE_CMD, NIMBLE_PROPERTY::WRITE);
   cmd->setCallbacks(new CmdCb());
   bleStatus = svc->createCharacteristic(BLE_STA, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+  // neue Charakteristiken immer hinten anhaengen: das Handy merkt sich die Reihenfolge
+  bleUpd = svc->createCharacteristic(BLE_UPD, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::NOTIFY);
+  NimBLECharacteristic *updDaten = svc->createCharacteristic(BLE_UPDD, NIMBLE_PROPERTY::WRITE_NR);
+  static UpdCb updCb;
+  bleUpd->setCallbacks(&updCb); updDaten->setCallbacks(&updCb);
+  update.begin("AH", [](const char *t) { bleUpd->notify((const uint8_t *)t, strlen(t)); });
+  bleUpdVersion();
   srv->start();
   NimBLEAdvertising *adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID(BLE_SVC);
@@ -1111,6 +1138,22 @@ void bleHandle() {
     int i = atoi(rest.c_str());
     if (i >= 0 && i < N_ORTE) { ortIdx = i; saveAll(); bleAntwort = String("Ort: ") + ORTE[ortIdx].name; }
   }
+}
+// Firmware-Update aus der App: laeuft, bis alles da ist oder abgebrochen wurde. Danach Neustart bzw. weiter wie vorher.
+void updateLauf() {
+  uint32_t gezeigt = 0;
+  while (update.aktiv && !update.fertig) {
+    update.schritt();
+    if (btnEvent() == 2) update.abbrechen("am Geraet abgebrochen");
+    if (!gezeigt || millis() - gezeigt > 1000) {
+      gezeigt = millis() | 1;
+      char b[24]; snprintf(b, sizeof(b), "%d %%", update.prozent());
+      msg("FIRMWARE-UPDATE", b, "Bitte nicht", "ausschalten.", "lang: abbrechen");
+    }
+    delay(1);
+  }
+  if (update.fertig) { msg("Update OK", "Neustart..."); delay(1500); ESP.restart(); }
+  msg("Update abgebrochen", "Die bisherige Version", "bleibt drauf."); delay(2500);
 }
 void bleNotify() {
   if (!bleConnected || !bleStatus) return;
@@ -1671,7 +1714,7 @@ void setup() {
   kontrast = prefs.getUChar("kon", 3) % sizeof(KONTRAST);
   applyContrast();
   if (prefs.getBytes("cal", &cal, sizeof(cal)) != sizeof(cal) || cal.magic != CAL_MAGIC) calDefaults();
-  msg("Ausrichthilfe", "Sensoren suchen...");
+  { char v[24]; snprintf(v, sizeof(v), "Firmware %d", FW_VERSION); msg("Ausrichthilfe", v, "Sensoren suchen..."); }
   initSensors();
   bmpInit();
 #ifdef TEST_XIAO
@@ -1699,6 +1742,9 @@ void loop() {
   int e = btnEvent();
   if (e == 1) screen = (screen + 1) % SCR_N;   // LIBELLE, PLATTE, ACHSE, KOMPASS, ZIEL, INFO
   if (e == 2) { menu(); lastDraw = 0; }
+  updateBestaetigen();
+  update.schritt();
+  if (update.aktiv) { updateLauf(); lastDraw = 0; }
   bleHandle();
   bmpSchritt();
   akkuSchritt();
