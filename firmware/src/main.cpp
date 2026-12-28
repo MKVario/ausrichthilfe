@@ -21,6 +21,7 @@
 //   ZIEL:   wie ACHSE, aber Sollwert = ein Himmelsobjekt (Menue "Ziel"). Braucht die Uhrzeit vom Handy.
 //   Handy:  App (Bluetooth, siehe Ordner app/) schickt GPS-Position und Uhrzeit, zeigt die Werte live.
 //   Fernausloeser (Menue): loest die Nikon Z50 II per Bluetooth aus, einzeln oder als Serie mit Intervall.
+//           Option "Flatpanel": das LED-Flatpanel leuchtet bei jedem Bild kurz auf (Personen im Nachtfoto).
 //           Menue "Handy verbinden" -> WLAN "Ausrichthilfe", Browser 192.168.4.1: Firmware-Update (und Uhrzeit/Ort von Hand).
 //
 // Erst-Einrichtung (Menue): 1. "6 Seiten"  2. "Kompass kal."  3. "Lage 180"  -> wird dauerhaft gespeichert.
@@ -1148,9 +1149,84 @@ NimBLERemoteCharacteristic *kamTaste = nullptr;
 NimBLEAddress kamAdresse;
 QueueHandle_t kamAntworten = nullptr;
 
+// ----- Flatpanel: leuchtet kurz auf, sobald die Kamera den Start der Aufnahme meldet -----
+// Gleiche Befehle wie aus der Handy-App. "mode" schaltet immer ein und "pwr" schaltet um: zusammen ist das Panel sicher aus.
+// Das Panel nimmt nur eine Verbindung an, die Handy-App darf also nicht gleichzeitig mit ihm verbunden sein.
+const NimBLEUUID UUID_PANEL("7a1c0101-8f3b-4c55-9e1a-6d2b5a7c0001");
+const NimBLEUUID UUID_PANEL_BEFEHL("7a1c0102-8f3b-4c55-9e1a-6d2b5a7c0001");
+const char *PANEL_AUS = "mode=2&pwr=1";
+const uint16_t PANEL_MS[] = {0, 300, 500, 1000, 1500, 2000, 3000, 5000};   // Leuchtdauer, 0 = Flatpanel nicht benutzen
+const uint16_t PANEL_NACH = 500;           // ms nach dem gemeldeten Start der Aufnahme
+const uint8_t PANEL_STUFEN = 4;            // 0 = am dunkelsten
+const char *PANEL_FARBE[] = {"Warmweiß", "Rot", "Orange", "Gelb", "Grün", "Cyan", "Blau", "Violett", "Magenta"};   // Reihenfolge = Programme 0..8 im Panel
+const uint8_t PANEL_FARBEN = sizeof(PANEL_FARBE) / sizeof(PANEL_FARBE[0]);
+volatile uint8_t panelZeit = 0, panelHell = 0, panelFarbe = 0;
+volatile bool panelGefunden = false, panelBereit = false, panelBrennt = false;
+volatile bool panelScharf = false;         // Einzelbild oder Serie laeuft
+volatile bool panelDunkel = false;         // bitte ausschalten (vor dem ersten Bild und nach jedem neuen Verbinden)
+volatile bool panelWeg = true;             // Panel-Task ist beendet
+NimBLEClient *panelClient = nullptr;
+NimBLERemoteCharacteristic *panelBefehl = nullptr;
+NimBLEAddress panelAdresse;
+SemaphoreHandle_t panelMutex = nullptr;    // nie gleichzeitig senden und neu verbinden
+
+class PanelCb : public NimBLEClientCallbacks {
+  void onDisconnect(NimBLEClient *c, int grund) override { panelBereit = false; Serial.printf("Flatpanel getrennt (%d)\n", grund); }
+} panelCb;
+bool panelVerbinden() {
+  xSemaphoreTake(panelMutex, portMAX_DELAY);
+  panelBefehl = nullptr;
+  bool ok = panelClient->connect(panelAdresse);
+  if (ok) {
+    NimBLERemoteService *d = panelClient->getService(UUID_PANEL);
+    if (d) panelBefehl = d->getCharacteristic(UUID_PANEL_BEFEHL);
+    ok = panelBefehl && panelClient->isConnected();
+    if (!ok) panelClient->disconnect();
+  }
+  if (ok) { if (panelScharf) panelDunkel = true; panelBereit = true; }
+  xSemaphoreGive(panelMutex);
+  Serial.printf("Flatpanel: %s\n", ok ? "verbunden" : "Verbinden fehlgeschlagen");
+  return ok;
+}
+bool panelSende(const char *t) {
+  xSemaphoreTake(panelMutex, portMAX_DELAY);
+  bool ok = panelBereit && panelBefehl && panelBefehl->writeValue((const uint8_t *)t, strlen(t), true);
+  xSemaphoreGive(panelMutex);
+  Serial.printf("Flatpanel %lu: %s %s\n", (unsigned long)millis(), t, ok ? "ok" : "FEHLER");
+  return ok;
+}
+// Eigener Task: die Leuchtdauer stimmt auch dann, wenn gerade die Kamera neu verbunden wird
+void panelTask(void *) {
+  uint32_t z = kamZaehler, an = 0, aus = 0, stopp = 0; bool geplant = false, endet = false;
+  while (true) {
+    uint32_t t = millis();
+    if (!kamAn) {   // beim Beenden nicht brennen lassen, aber hoechstens 3 s darauf warten
+      if (!endet) { endet = true; stopp = t; }
+      if (!panelBrennt || t - stopp > 3000) break;
+      aus = t;
+    }
+    if (kamZaehler != z) { z = kamZaehler; geplant = panelScharf && panelZeit; an = t + PANEL_NACH; }
+    if (geplant && (int32_t)(t - an) >= 0) {
+      geplant = false;
+      if (panelScharf && panelBereit && panelZeit) {
+        char b[24]; snprintf(b, sizeof(b), "prog=%d&bri=%d", panelFarbe, PANEL_STUFEN - 1 - panelHell);
+        panelDunkel = false; panelBrennt = true;   // schon vorher merken: auch nach einem Fehler sicher ausschalten
+        bool ok = panelSende(b);
+        aus = millis() + (ok ? PANEL_MS[panelZeit] : 0);
+      }
+    } else if (panelBereit && (panelBrennt ? (int32_t)(t - aus) >= 0 : (bool)panelDunkel)) {
+      if (panelSende(PANEL_AUS)) panelBrennt = panelDunkel = false; else delay(100);
+    }
+    delay(5);
+  }
+  panelBrennt = false; panelWeg = true;
+  vTaskDelete(nullptr);
+}
+
 class KamSuche : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice *g) override {
-    if (kamGefunden || !g->isAdvertisingService(UUID_DIENST)) return;
+    if (panelZeit && !panelBereit && !panelGefunden && g->isAdvertisingService(UUID_PANEL)) { panelAdresse = g->getAddress(); panelGefunden = true; }
+    if (kamGefunden || kamBereit || !g->isAdvertisingService(UUID_DIENST)) return;
     std::string m = g->getManufacturerData();
     const uint8_t *d = (const uint8_t *)m.data();
     // beim ersten Koppeln sendet die Kamera keine Herstellerdaten, spaeter unsere Geraetekennung
@@ -1231,11 +1307,27 @@ void kamTask(void *) {
           delay(1000);
         }
         kamGefunden = false;
-      } else if (!scan->isScanning()) { scan->clearResults(); scan->start(5000, false); }
+      }
     }
+    // Flatpanel verbinden, die Kamera hat Vorrang
+    bool panelFehlt = panelZeit && !panelBereit;
+    if (!panelZeit && panelBereit && !panelBrennt) panelClient->disconnect();
+    if (panelFehlt && panelGefunden && !kamGefunden && !kamAuftrag) {
+      scan->stop();
+      if (!panelClient->isConnected()) panelVerbinden();
+      panelGefunden = false;
+    }
+    bool suchen = !kamBereit || panelFehlt;
+    if (suchen && !kamGefunden && !scan->isScanning()) {
+      panelGefunden = false;
+      scan->setWindow(kamBereit ? 30 : 80);   // steht die Kamera-Verbindung, nur nebenher suchen
+      scan->clearResults(); scan->start(5000, false);
+    } else if (!suchen && scan->isScanning()) scan->stop();
     delay(5);
   }
   scan->stop();
+  while (!panelWeg) delay(20);
+  panelClient->disconnect();
   kamBereit = false;
   kamClient->disconnect();
   for (int i = 0; i < 100 && kamClient->isConnected(); i++) delay(20);
@@ -1264,10 +1356,17 @@ void kamStart() {
     scan->setScanCallbacks(&kamSuche);
     scan->setActiveScan(true);
     scan->setInterval(100); scan->setWindow(80);
+    panelMutex = xSemaphoreCreateMutex();
+    panelClient = NimBLEDevice::createClient();
+    panelClient->setClientCallbacks(&panelCb, false);
+    panelClient->setConnectTimeout(3000);
   }
+  panelGefunden = panelBereit = panelBrennt = panelScharf = panelDunkel = false;
   kamGefunden = false; kamBereit = false; kamAuftrag = false; kamVergessen = false;
   kamGekoppelt = prefs.getBytes("kamid", kamId, sizeof(kamId)) == sizeof(kamId);
   if (!kamGekoppelt) kamNeueKennung();
+  panelWeg = false;
+  if (xTaskCreate(panelTask, "panel", 4096, nullptr, 1, nullptr) != pdPASS) panelWeg = true;
   kamWeg = false;
   if (xTaskCreate(kamTask, "kamera", 6144, nullptr, 1, nullptr) != pdPASS) kamWeg = true;
 }
@@ -1320,6 +1419,13 @@ void fernKopf() {
   textRechts(128, 8, b);
 }
 
+// Zeile mit dem Zustand des Flatpanels, nur wenn die Option an ist
+void panelZeile(int y) {
+  if (!panelZeit) return;
+  u8g2.drawUTF8(0, y, "Flatpanel");
+  textRechts(128, y, panelBrennt ? "leuchtet" : panelBereit ? "bereit" : "nicht da");
+}
+
 void fernHintergrund() { akkuSchritt(); bmpSchritt(); delay(5); }
 
 // Einzelbild: jeder kurze Druck macht sofort ein Bild. Das Display bleibt an.
@@ -1337,6 +1443,7 @@ void fernEinzel() {
       u8g2.setFont(u8g2_font_10x20_tf);
       u8g2.drawUTF8((128 - u8g2.getUTF8Width(b)) / 2, BIG ? 62 : 32, b);
       u8g2.setFont(u8g2_font_6x10_tf);
+      if (BIG) panelZeile(88);
       u8g2.drawUTF8(0, BIG ? 108 : 50, "kurz: auslösen");
       u8g2.drawUTF8(0, BIG ? 122 : 62, "lang: beenden");
       u8g2.sendBuffer();
@@ -1368,6 +1475,7 @@ void fernSerieZeichnen(const Serie &s, uint32_t jetzt) {
       zeitText(z, sizeof(z), s.serieRest(jetzt)); snprintf(b, sizeof(b), "noch %s", z);
       u8g2.drawUTF8(0, y2, "Serie"); textRechts(128, y2, b);
     }
+    if (BIG) panelZeile(106);
     u8g2.drawUTF8(0, y3, "lang: stoppen");
   }
   u8g2.sendBuffer();
@@ -1398,19 +1506,26 @@ void fernSerie() {
   }
 }
 
+void fernSpeichern() {
+  prefs.putBytes("fern", &fern, sizeof(fern));
+  prefs.putUChar("panzeit", panelZeit); prefs.putUChar("panhell", panelHell); prefs.putUChar("panfarbe", panelFarbe);
+}
 // Menue "Fernauslöser": kurz = naechster Punkt, lang = oeffnen/ausfuehren. Im geoeffneten Punkt: kurz = Wert aendern, lang = fertig.
 void fernausloeser() {
   msg("Fernauslöser", "startet...");
   { FernSet f;
     if (prefs.getBytes("fern", &f, sizeof(f)) == sizeof(f) && f.modus < MOD_N && f.bel < ANZ(BEL_S) && f.pause < ANZ(PAUSE_S) &&
         f.anzahl < ANZ(ANZAHL) && f.start < ANZ(START_S) && f.aus < ANZ(AUS_S)) fern = f; }
+  panelZeit = prefs.getUChar("panzeit", 0) % ANZ(PANEL_MS);
+  panelHell = prefs.getUChar("panhell", 0) % PANEL_STUFEN;
+  panelFarbe = prefs.getUChar("panfarbe", 0) % PANEL_FARBEN;
   u8g2.setContrast(KONTRAST[kontrast < 1 ? kontrast : 1]);   // im Dunkeln nur schwach leuchten
   kamStart();
-  enum { P_MODUS, P_BEL, P_PAUSE, P_ANZAHL, P_START, P_AUS, P_LOS, P_KOPPELN, P_ZURUECK, P_N };
+  enum { P_MODUS, P_BEL, P_PAUSE, P_ANZAHL, P_START, P_AUS, P_PANEL, P_FARBE, P_HELL, P_LOS, P_KOPPELN, P_ZURUECK, P_N };
   int sel = P_MODUS; bool offen = false; uint32_t letzte = 0;   // offen = Wert wird gerade geaendert
   while (true) {
     bool einzel = fern.modus == MOD_EINZEL;
-    bool da[P_N] = {true, !einzel, fern.modus == MOD_INTERVALL, !einzel, !einzel, !einzel, true, true, true};
+    bool da[P_N] = {true, !einzel, fern.modus == MOD_INTERVALL, !einzel, !einzel, !einzel, true, panelZeit > 0, panelZeit > 0, true, true, true};
     int e = btnEvent();
     if (e == 1 && offen) {
       switch (sel) {
@@ -1420,18 +1535,24 @@ void fernausloeser() {
         case P_ANZAHL: fern.anzahl = (fern.anzahl + 1) % ANZ(ANZAHL); break;
         case P_START:  fern.start = (fern.start + 1) % ANZ(START_S); break;
         case P_AUS:    fern.aus = (fern.aus + 1) % ANZ(AUS_S); break;
+        case P_PANEL:  panelZeit = (panelZeit + 1) % ANZ(PANEL_MS); break;
+        case P_FARBE:  panelFarbe = (panelFarbe + 1) % PANEL_FARBEN; break;
+        case P_HELL:   panelHell = (panelHell + 1) % PANEL_STUFEN; break;
       }
     } else if (e == 2 && sel < P_LOS) {
       offen = !offen;
     } else if (e == 1) {
       do sel = (sel + 1) % P_N; while (!da[sel]);
     } else if (e == 2 && sel == P_LOS) {
-      prefs.putBytes("fern", &fern, sizeof(fern));
+      fernSpeichern();
       if (!kamGekoppelt) {
         msg("Erst Kamera koppeln:", "Netzwerkmenü,", "Funkfernst.optionen,", "Funkfernst. speichern", "Taste = zurück");
         while (!kamGekoppelt && btnEvent() == 0) fernHintergrund();
-      } else if (einzel) fernEinzel();
-      else fernSerie();
+      } else {
+        panelDunkel = panelScharf = panelZeit > 0;   // Panel erst aus, dann leuchtet es bei jedem Bild kurz
+        if (einzel) fernEinzel(); else fernSerie();
+        panelScharf = panelDunkel = false;
+      }
     } else if (e == 2 && sel == P_KOPPELN) {
       msg("Kopplung löschen und", "neu koppeln?", "", "kurz = ja", "lang = nein");
       if (waitButton() == 1) { kamVergessen = true; while (kamVergessen) delay(10); }
@@ -1441,8 +1562,8 @@ void fernausloeser() {
       bool melden = e || !letzte;
       letzte = millis();
       einzel = fern.modus == MOD_EINZEL;
-      bool zeigen[P_N] = {true, !einzel, fern.modus == MOD_INTERVALL, !einzel, !einzel, !einzel, true, true, true};
-      const char *name[P_N] = {"Modus", "Belichtung", "Pause", "Anzahl", "Start in", "Display aus", "STARTEN", "Neu koppeln", "Zurück"};
+      bool zeigen[P_N] = {true, !einzel, fern.modus == MOD_INTERVALL, !einzel, !einzel, !einzel, true, panelZeit > 0, panelZeit > 0, true, true, true};
+      const char *name[P_N] = {"Modus", "Belichtung", "Pause", "Anzahl", "Start in", "Display aus", "Flatpanel", "Panel-Farbe", "Panel-Licht", "STARTEN", "Neu koppeln", "Zurück"};
       char w[P_N][16] = {};
       snprintf(w[P_MODUS], 16, "%s", MOD_NAME[fern.modus]);
       sekText(w[P_BEL], 16, BEL_S[fern.bel]);
@@ -1450,9 +1571,12 @@ void fernausloeser() {
       if (ANZAHL[fern.anzahl]) snprintf(w[P_ANZAHL], 16, "%u", ANZAHL[fern.anzahl]); else snprintf(w[P_ANZAHL], 16, "endlos");
       sekText(w[P_START], 16, START_S[fern.start]);
       if (AUS_S[fern.aus]) sekText(w[P_AUS], 16, AUS_S[fern.aus]); else snprintf(w[P_AUS], 16, "nie");
+      if (panelZeit) snprintf(w[P_PANEL], 16, "%u,%u s", PANEL_MS[panelZeit] / 1000, PANEL_MS[panelZeit] / 100 % 10); else snprintf(w[P_PANEL], 16, "aus");
+      snprintf(w[P_FARBE], 16, "%s", PANEL_FARBE[panelFarbe]);
+      snprintf(w[P_HELL], 16, "Stufe %u", panelHell + 1);
       if (melden) Serial.printf("> %s %s%s\n", name[sel], w[sel], offen ? " (offen)" : "");
       u8g2.clearBuffer(); fernKopf();
-      int zeilen = BIG ? P_N : 4, platz = 0, erste = 0;
+      int zeilen = BIG ? 9 : 4, platz = 0, erste = 0;
       for (int i = 0; i <= sel; i++) platz += zeigen[i];
       if (platz > zeilen) erste = platz - zeilen;
       u8g2.setFont(u8g2_font_6x10_tf);
@@ -1475,7 +1599,7 @@ void fernausloeser() {
     }
     fernHintergrund();
   }
-  prefs.putBytes("fern", &fern, sizeof(fern));
+  fernSpeichern();
   kamStopp();
   applyContrast();
 }
