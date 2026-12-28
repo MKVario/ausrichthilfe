@@ -560,10 +560,12 @@ const PITCH = 4.22;   // Z50 II: 23,5 mm / 5568 Pixel
 const OBJ = [
   { min: 16, max: 50, blende: [[16, 3.5], [24, 4.2], [35, 5.3], [50, 6.3]] },
   { min: 50, max: 250, blende: [[50, 4.5], [70, 4.8], [100, 5.3], [135, 5.6], [200, 6.3], [250, 6.3]] },
-  { min: 9, max: 9, blende: [[9, 2.8]], name: 'Viltrox 9 mm' }   // Festbrennweite, Weitwinkel fuer Milchstrasse + Landschaft
+  { min: 9, max: 9, blende: [[9, 2.8]], name: 'Viltrox 9 mm' },  // Festbrennweite, Weitwinkel fuer Milchstrasse + Landschaft
+  // Viltrox AF 85 mm F2 EVO. stern = vorgeschlagene Blende fuer Sterne, vorlaeufig, bis die Ecken bei f/2 und f/2,8 am Himmel verglichen sind
+  { min: 85, max: 85, blende: [[85, 2]], stern: 2.8, name: 'Viltrox 85 mm' }
 ];
-const OBJ_NAME = ['16–50', '50–250', 'Viltrox 9 mm'];
-const BLENDEN = [2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8];
+const OBJ_NAME = ['16–50', '50–250', 'Viltrox 9 mm', 'Viltrox 85 mm'];
+const BLENDEN = [2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8];
 const ZEITEN = [1, 1.3, 1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 40, 50, 60, 90, 120, 150, 180, 240, 300];
 const NOMAD_K = 6000;   // Erfahrungswert Gleichlauf: etwa 120 s bei 50 mm, 30 s bei 200 mm
 function abrunden(t) { let r = ZEITEN[0]; for (const z of ZEITEN) if (z <= t) r = z; return r; }
@@ -576,7 +578,7 @@ function offeneBlende(o, f) {
 function belichtungObjektiv(neu) {
   const o = +$('bObj').value, ob = OBJ[o], s = $('bF');
   s.min = ob.min; s.max = ob.max;
-  if (neu) { s.value = o === 0 ? 50 : o === 1 ? 200 : 9; blendeGewaehlt = false; }
+  if (neu) { s.value = o === 0 ? 50 : o === 1 ? 200 : ob.min; blendeGewaehlt = false; }
   s.disabled = ob.min === ob.max;
   belichtung();
 }
@@ -611,16 +613,16 @@ function rechne(f, N, dec, fehler, kamMax) {
 // Empfehlung fuer ein Ziel aus ziele.json (Feld f = empfohlene Brennweite)
 function empfehlung(z) {
   if (!z.f) return null;
-  const o = z.f < 16 ? 2 : z.f < 50 ? 0 : 1;        // 9 mm = Viltrox; 50 mm mit dem 50-250 (f/4,5 statt f/6,3)
-  const N = Math.round(offeneBlende(o, z.f) * 10) / 10;
-  const fehler = z.f > 85 ? 5 : 30;                 // ab 85 mm mit Polsucher feinjustieren
+  const o = z.f < 16 ? 2 : z.f < 50 ? 0 : z.f === 85 ? 3 : 1;        // 9 und 85 mm = Viltrox; 50 mm mit dem 50-250 (f/4,5 statt f/6,3)
+  const N = OBJ[o].stern || Math.round(offeneBlende(o, z.f) * 10) / 10;
+  const fehler = z.f > 85 ? 5 : 30;                 // ueber 85 mm mit Polsucher feinjustieren
   const kamMax = store.get('bLang', true) ? 900 : 30;
   const r = rechne(z.f, N, z.dec, fehler, kamMax);
   const gesamt = z.f > 50 ? 60 : 30;
   return { o, f: z.f, N, t: r.start, iso: r.iso, anz: Math.ceil(gesamt * 60 / r.start), gesamt, polsucher: fehler === 5 };
 }
 function empfehlungTxt(e) {
-  return `${e.o === 2 ? 'Viltrox 9 mm' : OBJ_NAME[e.o] + ' bei ' + e.f + ' mm'} · f/${de(e.N)} · ${zeitTxt(e.t)} · ISO ${e.iso} · ${e.anz} Bilder (${e.gesamt} min) · U1` + (e.polsucher ? ' · Polsucher' : '');
+  return `${OBJ[e.o].min === OBJ[e.o].max ? OBJ_NAME[e.o] : OBJ_NAME[e.o] + ' bei ' + e.f + ' mm'} · f/${de(e.N)} · ${zeitTxt(e.t)} · ISO ${e.iso} · ${e.anz} Bilder (${e.gesamt} min) · U1` + (e.polsucher ? ' · Polsucher' : '');
 }
 function belichtung() {
   const o = +$('bObj').value, f = +$('bF').value;
@@ -628,7 +630,8 @@ function belichtung() {
   const alt = $('bBlende').value;
   $('bBlende').innerHTML = BLENDEN.filter(n => n >= offen - 0.05).map(n => `<option value="${n}">f/${de(n)}</option>`).join('');
   if (!BLENDEN.some(n => Math.abs(n - offen) < 0.05)) $('bBlende').insertAdjacentHTML('afterbegin', `<option value="${offen}">f/${de(offen)} (offen)</option>`);
-  if (blendeGewaehlt && [...$('bBlende').options].some(x => x.value === alt)) $('bBlende').value = alt; else $('bBlende').selectedIndex = 0;
+  if (blendeGewaehlt && [...$('bBlende').options].some(x => x.value === alt)) $('bBlende').value = alt;
+  else if (OBJ[o].stern) $('bBlende').value = OBJ[o].stern; else $('bBlende').selectedIndex = 0;
   const N = +$('bBlende').value;
   const zi = $('bZiel').value, dec = zi === '' ? 0 : ZIELE[+zi].dec;
   const fehler = +$('bAusr').value;
@@ -640,6 +643,8 @@ function belichtung() {
   if (startFrei > kamMax) grund = `Grenze hier: die Kamera (${kamMax} s). Der Nomad würde bis ${zeitTxt(abrunden(tMax))} schaffen, darum ISO etwas höher. Mit „Verlängerte Belichtungszeiten (M)“ geht mehr.`;
   $('bStartTxt').textContent = `bei f/${de(N)}, ISO ${iso}. ${grund} ${start < max ? 'Sind die Sterne im Probebild rund, Richtung „höchstens“ verlängern.' : ''}`;
   if (o === 0 && f >= 45) $('bStartTxt').textContent += ' Tipp: Das 50–250 ist bei 50 mm mit f/4,5 lichtstärker als das 16–50 (f/6,3).';
+  if (o === 1 && f >= 70 && f <= 100) $('bStartTxt').textContent += ' Tipp: Das Viltrox 85 mm ist hier viel lichtstärker (f/2,8 oder f/2).';
+  if (o === 3) $('bStartTxt').textContent += N < 2.75 ? ' Bei dieser Blende im Probebild die Ecken prüfen. Sterne dort nicht rund: f/2,8.' : N < 2.85 ? ' f/2,8 ist ein vorsichtiger Startwert. Sind die Sterne in den Ecken auch bei f/2 rund, nimm f/2: doppelt so viel Licht.' : '';
   $('bMax').textContent = zeitTxt(max);
   $('bNpf').textContent = zeitTxt(Math.max(0.5, Math.floor(npf * 10) / 10)).replace(/^0,/, '0,');
   $('b500').textContent = zeitTxt(Math.floor(r500 * 10) / 10);
@@ -833,6 +838,7 @@ function flatEmpfehlung() {
   const N = store.get('flatBlende', 2.8), liste = [...new Set([...BLENDEN, N])].sort((a, b) => a - b), e = flatEinstellung(N);
   $('fN').innerHTML = liste.map(n => `<option value="${n}">f/${de(n)}</option>`).join(''); $('fN').value = N;
   $('fEmpfTxt').textContent = `Stufe ${e.stufe} · 1/${e.zeit} s · ISO 100`;
+  $('fEmpfHell').hidden = N > 2.3;
   $('fEmpfAn').textContent = `Flat mit Stufe ${e.stufe} einschalten`;
   $('fTab').innerHTML = '<tr><th>Blende</th><th class="num">Stufe</th><th class="num">Zeit</th></tr>' + liste.map(n => {
     const x = flatEinstellung(n);
