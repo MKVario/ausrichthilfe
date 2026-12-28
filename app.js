@@ -918,22 +918,90 @@ $('fTon').onchange = () => fBlinkSenden('fTon');
 $('fToff').onchange = () => fBlinkSenden('fToff');
 [['fEinMs', 'ms'], ['fEinS', 's']].forEach(([id, e]) => $(id).onclick = () => { fEinheit = e; store.set('blinkEinheit', e); $('fTon').blur(); $('fToff').blur(); fBlinkZeige(); });
 fBlinkZeige();
+let fDev = null;
+async function fVerbinde(dev) {
+  const srv = await dev.gatt.connect();
+  const svc = await srv.getPrimaryService(F_SVC);
+  const cmd = await svc.getCharacteristic(F_CMD);
+  const sta = await svc.getCharacteristic(F_STA);
+  sta.addEventListener('characteristicvaluechanged', ev => { try { fZeige(JSON.parse(new TextDecoder().decode(ev.target.value))); } catch (e) {} });
+  fCmd = cmd;
+  await sta.startNotifications();
+  try { fZeige(JSON.parse(new TextDecoder().decode(await sta.readValue()))); } catch (e) {}
+  $('fStatus').textContent = 'verbunden mit ' + (dev.name || 'Flatpanel');
+}
 $('fConn').onclick = async () => {
   if (!navigator.bluetooth) { $('fStatus').textContent = 'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android nehmen.'; return; }
   try {
     const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [F_SVC] }] });
-    dev.addEventListener('gattserverdisconnected', () => { fCmd = null; $('fStatus').textContent = 'getrennt'; $('pFlat').hidden = true; });
+    if (dev !== fDev) dev.addEventListener('gattserverdisconnected', () => { fCmd = null; $('fStatus').textContent = 'getrennt'; $('pFlat').hidden = true; });
+    fDev = dev;
     $('fStatus').textContent = 'verbinde ...';
-    const srv = await dev.gatt.connect();
-    const svc = await srv.getPrimaryService(F_SVC);
-    fCmd = await svc.getCharacteristic(F_CMD);
-    const sta = await svc.getCharacteristic(F_STA);
-    sta.addEventListener('characteristicvaluechanged', ev => { try { fZeige(JSON.parse(new TextDecoder().decode(ev.target.value))); } catch (e) {} });
-    await sta.startNotifications();
-    try { fZeige(JSON.parse(new TextDecoder().decode(await sta.readValue()))); } catch (e) {}
-    $('fStatus').textContent = 'verbunden mit ' + (dev.name || 'Flatpanel');
+    await fVerbinde(dev);
   } catch (e) { $('fStatus').textContent = 'Fehler: ' + e.message; }
 };
+
+// Einmal kurz aufleuchten: Panel aus, Vorlauf, warmweiß an, nach der Leuchtdauer wieder aus.
+// Die Zeit misst die App, darum geht es auch mit der vorhandenen Firmware.
+// "mode" schaltet immer ein und "pwr" schaltet um, zusammen in einem Befehl ist das Panel danach sicher aus.
+const F_AUS = 'mode=2&pwr=1';
+const F_PULS_STD = { zeit: 1, vor: 5, bri: 3 };
+let fPulsLauf = null;
+const fWarte = ms => new Promise(r => setTimeout(r, Math.max(0, ms)));
+const fSchreib = txt => { if (!fCmd) throw new Error('nicht verbunden'); return fCmd.writeValue(new TextEncoder().encode(txt)); };
+// Ausschalten darf nicht verloren gehen: 15 s lang wiederholen, bei Abriss neu verbinden
+async function fSicherAus() {
+  const ende = performance.now() + 15000;
+  while (performance.now() < ende) {
+    try { await fSchreib(F_AUS); return true; } catch (e) {}
+    await fWarte(100);
+    if (!fCmd && fDev) { try { await Promise.race([fVerbinde(fDev), fWarte(5000)]); } catch (e) {} }
+  }
+  return false;
+}
+function fPulsWerte() {
+  const zahl = (id, std, min, max) => { const roh = $(id).value.trim().replace(',', '.'), x = +roh; return roh === '' || !isFinite(x) ? std : Math.min(max, Math.max(min, x)); };
+  return { zeit: zahl('fPulsZeit', F_PULS_STD.zeit, 0.1, 60), vor: zahl('fPulsVor', F_PULS_STD.vor, 0, 120), bri: +$('fPulsBri').value };
+}
+function fPulsZeige(w) {
+  const txt = x => String(x).replace('.', ',');
+  $('fPulsZeit').value = txt(w.zeit); $('fPulsVor').value = txt(w.vor); $('fPulsBri').value = w.bri;
+  $('fPulsStart').textContent = `${txt(w.zeit)} s leuchten` + (w.vor ? ` (in ${txt(w.vor)} s)` : '');
+}
+fPulsZeige({ ...F_PULS_STD, ...store.get('flatPuls', {}) });
+['fPulsZeit', 'fPulsVor', 'fPulsBri'].forEach(id => $(id).onchange = () => { const w = fPulsWerte(); store.set('flatPuls', w); fPulsZeige(w); });
+$('fPulsStart').onclick = async () => {
+  if (fPulsLauf) return;
+  if (!fCmd) { $('fPulsMsg').textContent = 'Erst oben mit dem Flatpanel verbinden.'; return; }
+  const w = fPulsWerte(), lauf = fPulsLauf = { stop: false };
+  let sperre = null, msg = '', gesendet = false;
+  $('fPulsMsg').textContent = ''; $('fPulsZahl').textContent = ''; $('fPulsDunkel').hidden = false;
+  try { sperre = await navigator.wakeLock.request('screen'); } catch (e) {}
+  try {
+    const start = performance.now() + w.vor * 1000;
+    if (w.vor) await fSchreib(F_AUS);
+    for (let rest; !lauf.stop && (rest = start - performance.now()) > 0;) {
+      $('fPulsZahl').textContent = Math.ceil(rest / 1000);
+      await fWarte(Math.min(rest, 100));
+    }
+    if (!lauf.stop) {
+      $('fPulsZahl').textContent = '';
+      gesendet = true;
+      await fSchreib('prog=0&bri=' + w.bri);
+      const ende = performance.now() + w.zeit * 1000;
+      for (let rest; !lauf.stop && (rest = ende - performance.now()) > 0;) await fWarte(Math.min(rest, 100));
+    }
+    msg = lauf.stop ? 'Abgebrochen, das Panel ist aus.' : 'Fertig, das Panel ist wieder aus.';
+  } catch (e) { msg = 'Hat nicht geklappt: ' + e.message + '. Bitte noch einmal versuchen.'; }
+  if (gesendet && !await fSicherAus()) msg = 'Keine Verbindung: Das Panel leuchtet vielleicht noch. Taster am Panel 3 s halten oder Strom abziehen.';
+  $('fPulsDunkel').hidden = true; $('fPulsMsg').textContent = msg; fPulsLauf = null;
+  if (sperre) sperre.release().catch(() => {});
+};
+// Abbrechen nur mit langem Druck, damit eine Berührung in der Tasche nichts auslöst
+let fHalteUhr = 0;
+$('fPulsDunkel').addEventListener('pointerdown', () => { clearTimeout(fHalteUhr); fHalteUhr = setTimeout(() => { if (fPulsLauf) fPulsLauf.stop = true; }, 1000); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('fPulsDunkel').addEventListener(t, () => clearTimeout(fHalteUhr)));
+$('fPulsDunkel').addEventListener('contextmenu', e => e.preventDefault());
 
 // =====================================================================
 // Start
