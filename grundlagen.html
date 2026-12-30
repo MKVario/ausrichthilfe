@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#120000">
+<title>Foto-Grundlagen</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root { --bg:#0b0000; --card:#1a0303; --fg:#ff4a3d; --dim:#b03a32; --line:#4a0e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 system-ui, sans-serif; padding:16px; max-width:34rem; margin:auto; }
+  h1 { font-size:1.3rem; margin:.2rem 0 .4rem; }
+  h2 { font-size:1.05rem; margin:0 0 .5rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; scroll-margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { text-align:left; vertical-align:top; padding:.35rem .3rem; border-top:1px solid var(--line); }
+  th { color:var(--dim); font-weight:600; width:34%; }
+  ul { padding-left:1.2rem; margin:.4rem 0 .2rem; }
+  li { margin:.25rem 0; }
+  h3 { font-size:.95rem; margin:1rem 0 .3rem; }
+  ol { padding-left:1.4rem; margin:.4rem 0 .2rem; }
+  .werte th { width:auto; }
+  .werte tr:first-child th { border-top:0; }
+  .dim { color:var(--dim); font-size:.9rem; }
+  a { color:var(--fg); }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+  .inhalt { display:flex; flex-wrap:wrap; gap:.35rem; margin:.4rem 0 12px; }
+  .pill { font-size:.85rem; border:1px solid var(--line); border-radius:999px; padding:.2rem .6rem; color:var(--fg); text-decoration:none; background:var(--card); }
+  .kopf th { width:auto; border-top:0; }
+  .kopf td:first-child { font-weight:600; }
+  h3 { scroll-margin-top:8px; }
+  .merk { border-left:3px solid var(--fg); padding:.2rem 0 .2rem .7rem; margin:.7rem 0 0; }
+</style>
+</head>
+<body>
+<div class="top"><h1>Foto-Grundlagen</h1><a href="./">◀ App</a></div>
+<p class="dim">Blende, Zeit und ISO machen das Bild hell oder dunkel. Brennweite, Fokus und Messfeld bestimmen, was drauf ist und was scharf wird.</p>
+<div class="inhalt">
+  <a class="pill" href="#helligkeit">Helligkeit</a>
+  <a class="pill" href="#fragen">Vor dem Foto</a>
+  <a class="pill" href="#modus">Welcher Modus?</a>
+  <a class="pill" href="#fehler">Fehler erkennen</a>
+  <a class="pill" href="#sterne">Sterne</a>
+  <a class="pill" href="#ueben">Üben</a>
+  <a class="pill" href="kamera.html">Fertige Startwerte</a>
+</div>
+
+<div class="card" id="helligkeit">
+  <h2>Helligkeit: drei Regler</h2>
+  <table class="kopf">
+    <tr><th>Regler</th><th>Mehr Licht durch</th><th>Nebenwirkung</th></tr>
+    <tr><td>Zeit</td><td>länger<br>1/1000 → 1/500 s</td><td>Bewegung verwischt</td></tr>
+    <tr><td>Blende</td><td>kleinere Zahl<br>f/8 → f/5,6</td><td>weniger Tiefe ist scharf</td></tr>
+    <tr><td>ISO</td><td>höher<br>400 → 800</td><td>mehr Rauschen</td></tr>
+  </table>
+  <p>Jeder dieser Schritte verdoppelt das Licht. Änderst du einen Regler, muss ein anderer ausgleichen.</p>
+  <p class="merk"><b>Beispiel:</b> 1/500 s bei ISO 200 ist so hell wie 1/1000 s bei ISO 400.</p>
+</div>
+
+<div class="card" id="fragen">
+  <h2>Vor dem Foto: vier Fragen der Reihe nach</h2>
+  <h3>1 · Wie viel soll drauf? → Brennweite</h3>
+  <p>Mehr mm holen das Motiv näher, verwackeln aber leichter und verkleinern den Schärfebereich.</p>
+  <h3>2 · Bewegt sich etwas? → Zeit</h3>
+  <table>
+    <tr><th>Schnelle Tiere, Delfine</th><td>1/1000 bis 1/2000 s</td></tr>
+    <tr><th>Menschen</th><td>ab 1/250 s</td></tr>
+    <tr><th>Ruhiges Motiv aus der Hand</th><td>etwa 1/(1,5 × Brennweite), bei 250 mm also 1/400 s. Mit Bildstabilisator geht es auch länger</td></tr>
+  </table>
+  <h3>3 · Wie viel soll scharf sein? → Blende</h3>
+  <p>Kleine Zahl für unscharfen Hintergrund, f/8 für Landschaft.</p>
+  <h3>4 · Worauf scharfstellen? → Fokus und Messfeld</h3>
+  <table>
+    <tr><th>Motiv ruhig</th><td><b>AF-S</b></td></tr>
+    <tr><th>Motiv bewegt sich</th><td><b>AF-C</b></td></tr>
+    <tr><th>Messfeld</th><td>aufs Motiv legen, bei Tieren und Menschen aufs Auge</td></tr>
+  </table>
+  <p class="merk"><b>ISO kommt zuletzt</b> und gleicht den Rest aus. Mit ISO-Automatik macht das die Kamera.</p>
+</div>
+
+<div class="card" id="modus">
+  <h2>Welcher Modus?</h2>
+  <table>
+    <tr><th>S</th><td>Bewegung ist wichtig, du wählst die <b>Zeit</b>: Safari, Delfine, Gleitschirm</td></tr>
+    <tr><th>A</th><td>Schärfentiefe ist wichtig, du wählst die <b>Blende</b>: Porträt, Landschaft</td></tr>
+    <tr><th>M</th><td>Sterne, alles von Hand</td></tr>
+    <tr><th>M mit Auto-ISO</th><td>Du wählst Zeit <b>und</b> Blende, die Kamera die ISO. Steht im Kamera-Spickzettel bei schnellen Tieren</td></tr>
+  </table>
+</div>
+
+<div class="card" id="fehler">
+  <h2>Nach dem Foto: reinzoomen, Fehler erkennen</h2>
+  <table class="kopf">
+    <tr><th>Du siehst</th><th>Du änderst</th></tr>
+    <tr><td>Motiv verwischt, Hintergrund scharf</td><td>kürzere Zeit</td></tr>
+    <tr><td>Alles verwischt</td><td>kürzere Zeit oder Stativ</td></tr>
+    <tr><td>Falsche Stelle scharf</td><td>Messfeld versetzen oder kleiner wählen</td></tr>
+    <tr><td>Nase scharf, Ohren unscharf</td><td>größere Blendenzahl</td></tr>
+    <tr><td>Starkes Rauschen</td><td>längere Zeit oder kleinere Blendenzahl, also weniger ISO</td></tr>
+    <tr><td>Zu hell oder zu dunkel</td><td>Belichtungskorrektur (in M: Zeit, Blende oder ISO)</td></tr>
+  </table>
+  <p class="merk"><b>Lieber etwas Rauschen als verwischt.</b> Rauschen kann man mindern, ein verwischtes Bild nicht retten.</p>
+</div>
+
+<div class="card" id="sterne">
+  <h2>Sonderfall Sterne</h2>
+  <ul>
+    <li><b>Zeit:</b> Der Nomad gleicht die Himmelsdrehung aus, deshalb gehen 30 s und mehr.</li>
+    <li><b>Fokus:</b> von Hand (MF) auf einen hellen Stern.</li>
+    <li><b>Blende:</b> weit offen. <b>ISO:</b> fest, keine Automatik.</li>
+  </ul>
+  <p>Genaue Werte je Objektiv: <a href="spickzettel.html">Spickzettel Südafrika</a>.</p>
+</div>
+
+<div class="card" id="ueben">
+  <h2>Zum Üben</h2>
+  <ol>
+    <li><b>Zeit:</b> Modus S. Jemanden beim Laufen mit 1/30, 1/250 und 1/1000 s fotografieren.</li>
+    <li><b>Blende:</b> Modus A. Eine Tasse von nah mit der kleinsten Blendenzahl und mit f/11 fotografieren.</li>
+  </ol>
+  <p>Danach die Bilder nebeneinander ansehen und reinzoomen.</p>
+</div>
+<p class="dim"><a href="./">◀ zurück zur App</a> · <a href="kamera.html">Kamera-Spickzettel</a></p>
+</body>
+</html>
